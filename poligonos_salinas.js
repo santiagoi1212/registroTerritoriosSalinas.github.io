@@ -212,7 +212,7 @@ window.poligonos = [
     ]
   },
   {
-    "id": "10005",
+    "id": "10002",
     "territorio": "10",
     "coords": [
       [
@@ -234,7 +234,7 @@ window.poligonos = [
     ]
   },
   {
-    "id": "10006",
+    "id": "10003",
     "territorio": "10",
     "coords": [
       [
@@ -256,7 +256,7 @@ window.poligonos = [
     ]
   },
   {
-    "id": "10004",
+    "id": "10001",
     "territorio": "10",
     "coords": [
       [
@@ -278,8 +278,8 @@ window.poligonos = [
     ]
   },
   {
-    "id": "10003",
-    "territorio": "10",
+    "id": "86003",
+    "territorio": "86",
     "coords": [
       [
         -34.783646,
@@ -300,8 +300,8 @@ window.poligonos = [
     ]
   },
   {
-    "id": "10007",
-    "territorio": "10",
+    "id": "86004",
+    "territorio": "86",
     "coords": [
       [
         -34.785655,
@@ -322,8 +322,8 @@ window.poligonos = [
     ]
   },
   {
-    "id": "10008",
-    "territorio": "10",
+    "id": "86005",
+    "territorio": "86",
     "coords": [
       [
         -34.78581,
@@ -344,8 +344,8 @@ window.poligonos = [
     ]
   },
   {
-    "id": "10002",
-    "territorio": "10",
+    "id": "86002",
+    "territorio": "86",
     "coords": [
       [
         -34.783818,
@@ -366,8 +366,8 @@ window.poligonos = [
     ]
   },
   {
-    "id": "10001",
-    "territorio": "10",
+    "id": "86001",
+    "territorio": "86",
     "coords": [
       [
         -34.783981,
@@ -388,8 +388,8 @@ window.poligonos = [
     ]
   },
   {
-    "id": "10009",
-    "territorio": "10",
+    "id": "86006",
+    "territorio": "86",
     "coords": [
       [
         -34.785823,
@@ -414,8 +414,8 @@ window.poligonos = [
     ]
   },
   {
-    "id": "10010",
-    "territorio": "10",
+    "id": "86007",
+    "territorio": "86",
     "coords": [
       [
         -34.786021,

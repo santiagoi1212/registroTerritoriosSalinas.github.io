@@ -329,6 +329,7 @@
   .numero-cartel-territorio.personal { border-color:#9333ea; color:#6b21a8; }
   .numero-cartel-territorio.personal .ult-vez { color:#7e22ce; }
   .violeta { background:#9333ea; }
+  .sombra-violeta { background:rgba(147,51,234,.38); border:2px dashed #9333ea !important; }
 
   /* Modal: resumen del territorio, "todo hecho" y territorio personal */
   .info-territorio { background:#f1f5f9; border-radius:8px; padding:8px 10px; font-size:13px; line-height:1.45; color:#334155; }
@@ -389,7 +390,7 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
       <div class="referencia"><div class="color-box verde"></div><span>Registrado hace menos de 2 meses</span><span class="ref-pct" data-cat="verde"></span></div>
       <div class="referencia"><div class="color-box amarillo"></div><span>Registrado entre 2 y 3 meses</span><span class="ref-pct" data-cat="amarillo"></span></div>
       <div class="referencia"><div class="color-box rojo"></div><span>Registrado hace más de 3 meses</span><span class="ref-pct" data-cat="rojo"></span></div>
-      <div class="referencia" id="ref-personal" hidden><div class="color-box violeta"></div><span>Territorio personal</span><span class="ref-pct" id="ref-personal-cant"></span></div>
+      <div class="referencia" id="ref-personal" hidden><div class="color-box sombra-violeta"></div><span>Territorio personal (capa violeta)</span><span class="ref-pct" id="ref-personal-cant"></span></div>
     </div>
     <div style="font-size:11px;opacity:.75;margin-top:8px">La fecha bajo cada número de territorio es la última vez que se completó entero.</div>
   </div>
@@ -432,7 +433,7 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
         <label for="campoNotas">Comentario</label>
         <textarea id="campoNotas" rows="3" placeholder="Observaciones opcionales"></textarea>
       </div>
-      <!-- Solo admin: asignar el territorio como personal (se pinta de violeta) -->
+      <!-- Solo admin: asignar el territorio como personal (capa violeta) -->
       <div class="seccion-personal" id="seccionPersonal" style="display:none">
         <div class="titulo">Territorio personal</div>
         <input id="campoPersonal" type="text" list="listaPersonas" placeholder="¿A quién se le asigna? (nombre)" autocomplete="off" />
@@ -461,8 +462,8 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
       "SantiagoInchausti","SebastianFernandez"];
   </script>
 
-  <script src="poligonos_salinas.js?v=2"></script>
-  <script src="grupos_salinas.js?v=7"></script>
+  <script src="poligonos_salinas.js?v=5"></script>
+  <script src="grupos_salinas.js?v=8"></script>
 
   <script>
     // ===== Helpers de ID =====
@@ -872,11 +873,7 @@ async function refrescarUnoYRepintar(id, territorio) {
 
       // Territorio personal: solo admin
       if (isAdmin()) {
-        const dl = document.getElementById('listaPersonas');
-        if (!dl.dataset.cargado) {
-          CAPITANES.forEach(n => { const o = document.createElement('option'); o.value = nombreLindo(n); dl.appendChild(o); });
-          dl.dataset.cargado = '1';
-        }
+        cargarListaPublicadores_();
         $campoPersonal.value = personal ? personal.persona : '';
         $btnQuitarPersonal.style.display = personal ? '' : 'none';
         $btnAsignarPersonal.textContent = personal ? 'Cambiar persona' : 'Asignar como personal';
@@ -895,6 +892,30 @@ async function refrescarUnoYRepintar(id, territorio) {
       actualizarObligatoriedadComentario();
     }
     $campoTodo.addEventListener('change', actualizarModoTodoTerritorio);
+
+    // Sugerencias del campo "¿A quién se le asigna?": el listado de
+    // publicadores (Apps Script de Publicadores, ?action=publicadores).
+    // Se pide una sola vez; si falla, queda vacío y se puede escribir igual.
+    let listaPublicadoresPedida_ = false;
+    async function cargarListaPublicadores_(){
+      if (listaPublicadoresPedida_) return;
+      listaPublicadoresPedida_ = true;
+      const dl = document.getElementById('listaPersonas');
+      const url = window.APP_CONFIG && window.APP_CONFIG.PUBLICADORES_API_URL;
+      if (!url) return;
+      try {
+        const res = await fetch(url + '?action=publicadores&t=' + Date.now(), { cache: 'no-store' });
+        const data = await res.json();
+        if (!data || data.status !== 'ok') throw new Error((data && data.message) || 'Error');
+        const nombres = [...new Set((data.publicadores || []).map(p => String(p.nombre || '').trim()).filter(Boolean))]
+          .sort((a, b) => a.localeCompare(b, 'es'));
+        dl.innerHTML = '';
+        nombres.forEach(n => { const o = document.createElement('option'); o.value = n; dl.appendChild(o); });
+      } catch (err) {
+        console.warn('No se pudo cargar el listado de publicadores', err);
+        listaPublicadoresPedida_ = false; // se reintenta la próxima vez que se abra
+      }
+    }
 
     async function cambiarPersonal(op){
       const terr = toNumeroTerritorio($campoTerritorio.value);
@@ -1140,6 +1161,10 @@ async function guardarTodoElTerritorio({ territorio, capitan, fecha, comentario 
 
     const polygonsLayer   = L.featureGroup().addTo(map);
     const territorioLayer = L.featureGroup().addTo(map);
+    // Capa violeta traslúcida sobre los territorios personales (siempre
+    // visible, aunque se oculten los límites): tapa todo el territorio con
+    // un velo violeta y un borde punteado, sin dejar de ver las manzanas.
+    const sombraPersonalLayer = L.featureGroup().addTo(map);
     const gruposLayer     = L.featureGroup().addTo(map);
     const cartelesLayer   = L.featureGroup().addTo(map);
 const labelsLayer   = L.featureGroup().addTo(map);
@@ -1319,10 +1344,11 @@ const labelsLayer   = L.featureGroup().addTo(map);
     // Color + texto al pasar el mouse: si la manzana está pendiente, muestra
     // la observación de qué se hizo; si no, saca el tooltip.
     function aplicarEstadoManzana(layer) {
-      // Territorio personal: todas sus manzanas en violeta (el registro de
-      // cada manzana se sigue guardando igual).
+      // Territorio personal: sus manzanas van del color que les corresponde
+      // por sus registros, igual que el resto; lo que lo distingue es la
+      // capa violeta traslúcida sobre el territorio (ver actualizarCartelesTerritorio).
       const personal = personalDe(layer.__terr);
-      layer.setStyle({ fillColor: personal ? COLOR_PERSONAL : getFillHexFromDatos(layer.__polyId) });
+      layer.setStyle({ fillColor: getFillHexFromDatos(layer.__polyId) });
       const d = __datosMap.get(idKey(layer.__polyId));
       layer.unbindTooltip();
       if (personal) {
@@ -1543,9 +1569,10 @@ function personalDe(terr){
 }
 
 // Cartel de cada territorio: número + fecha de la última vez completado;
-// contorno violeta si es personal.
+// capa violeta traslúcida sobre el territorio si es personal.
 window.__cartelesTerr = new Map(); // terr -> { marker, poly }
 function actualizarCartelesTerritorio(){
+  sombraPersonalLayer.clearLayers();
   window.__cartelesTerr.forEach(({ marker, poly }, terr) => {
     const info = window.__ultimaVez.get(terr);
     const personal = personalDe(terr);
@@ -1558,9 +1585,14 @@ function actualizarCartelesTerritorio(){
         iconAnchor: [0, 0]
       }));
     }
-    if (poly) poly.setStyle(personal
-      ? { color: COLOR_PERSONAL, weight: 4, opacity: 0.95 }
-      : { color: COLOR_TERRITORIO, weight: 2.5, opacity: 0.9 });
+    if (poly) poly.setStyle({ color: COLOR_TERRITORIO, weight: 2.5, opacity: 0.9 });
+    if (poly && personal) {
+      L.polygon(poly.getLatLngs(), {
+        color: COLOR_PERSONAL, weight: 3, opacity: 0.95, dashArray: '8 5',
+        fill: true, fillColor: COLOR_PERSONAL, fillOpacity: 0.38,
+        interactive: false, lineJoin: 'round'
+      }).addTo(sombraPersonalLayer);
+    }
   });
   const ref = document.getElementById('ref-personal');
   if (ref) {
