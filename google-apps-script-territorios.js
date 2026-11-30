@@ -6,8 +6,9 @@
 // Planilla "Registro": A Capitán, B ID (manzana), C Fecha, D Momento del día,
 // E Finalizado, F Observación.
 // Planilla "Personales" (se crea sola la primera vez que se asigna uno):
-// A Territorio, B Persona, C Desde, D Asignado por. El mapa pinta de violeta
-// las manzanas de un territorio personal.
+// A Territorio, B Persona, C Desde, D Asignado por, E Manzana. Cada fila es
+// una manzana personal; una fila vieja sin manzana (E vacía) vale para todo
+// el territorio. El mapa pinta de violeta las manzanas personales.
 
 /************* CONFIG *************/
 const SHEET_ID       = '1Ol0BrnbMsrA4GR26XO-53y11zhe0ios7fvjGVN9rI5Y';
@@ -15,8 +16,9 @@ const SHEET_REGISTRO = 'Registro';
 const SHEET_PERSONALES = 'Personales';
 const TZ             = 'America/Montevideo';
 // mapa.html mira este número para saber si puede usar las operaciones nuevas
-// (registrar_varios, personal_asignar, personal_quitar).
-const VERSION_API    = 2;
+// (2: registrar_varios, personal_asignar, personal_quitar;
+//  3: territorios personales por manzana).
+const VERSION_API    = 3;
 /**********************************/
 
 /* ======================= Caché de stats_rt ======================= */
@@ -40,8 +42,10 @@ function invalidarStats_() {
 }
 
 /* ======================= Territorios personales ======================= */
-// [{ territorio, persona, desde: 'yyyy-MM-dd', asignadoPor }]
+// [{ territorio, manzana, persona, desde: 'yyyy-MM-dd', asignadoPor }]
+// manzana '' = fila vieja que vale para todo el territorio.
 const CACHE_KEY_PERSONALES = 'personales';
+const ENCABEZADO_PERSONALES = ['Territorio', 'Persona', 'Desde', 'Asignado por', 'Manzana'];
 
 function getPersonalesConCache_() {
   const cache = CacheService.getScriptCache();
@@ -57,15 +61,15 @@ function hojaPersonales_(crear) {
   let sh = ss.getSheetByName(SHEET_PERSONALES);
   if (!sh && crear) {
     sh = ss.insertSheet(SHEET_PERSONALES);
-    sh.appendRow(['Territorio', 'Persona', 'Desde', 'Asignado por']);
+    sh.appendRow(ENCABEZADO_PERSONALES);
   }
   return sh;
 }
 
-function getPersonales_() {
-  const sh = hojaPersonales_(false);
+// Filas de la hoja como objetos (las fechas quedan como Date para reescribirlas).
+function leerFilasPersonales_(sh) {
   if (!sh || sh.getLastRow() < 2) return [];
-  const rango   = sh.getRange(2, 1, sh.getLastRow() - 1, 4);
+  const rango   = sh.getRange(2, 1, sh.getLastRow() - 1, 5);
   const display = rango.getDisplayValues();
   const valores = rango.getValues();
   const out = [];
@@ -77,28 +81,76 @@ function getPersonales_() {
     out.push({
       territorio,
       persona: String(display[i][1] || '').trim(),
-      desde: f ? Utilities.formatDate(f, TZ, 'yyyy-MM-dd') : '',
-      asignadoPor: String(display[i][3] || '').trim()
+      desde: f || null,
+      asignadoPor: String(display[i][3] || '').trim(),
+      manzana: canonId_(display[i][4])
     });
   }
   return out;
 }
 
-// Asigna (o reasigna) un territorio como personal; con persona vacía lo quita.
-function setPersonal_(territorio, persona, user) {
+function getPersonales_() {
+  return leerFilasPersonales_(hojaPersonales_(false)).map(p => ({
+    territorio: p.territorio,
+    manzana: p.manzana,
+    persona: p.persona,
+    desde: p.desde ? Utilities.formatDate(p.desde, TZ, 'yyyy-MM-dd') : '',
+    asignadoPor: p.asignadoPor
+  }));
+}
+
+// Asigna (o reasigna) manzanas de un territorio como personales; con persona
+// vacía las quita.
+// - manzanas: ids a cambiar. Sin manzanas (mapa viejo) = todo el territorio.
+// - todas: todas las manzanas del territorio. Si había una fila vieja de
+//   territorio entero, se reparte en una fila por manzana antes de cambiar
+//   las pedidas, así las demás siguen siendo personales.
+function setPersonal_(territorio, persona, user, manzanas, todas) {
   const t = String(territorio || '').trim();
   if (!t) throw new Error('Falta territorio');
-  const sh = hojaPersonales_(true);
-  const last = sh.getLastRow();
-  if (last >= 2) {
-    const col = sh.getRange(2, 1, last - 1, 1).getDisplayValues();
-    // De abajo hacia arriba para que borrar no corra los índices
-    for (let i = col.length - 1; i >= 0; i--) {
-      if (String(col[i][0] || '').trim() === t) sh.deleteRow(2 + i);
+  const ids = (Array.isArray(manzanas) ? manzanas : []).map(canonId_).filter(Boolean);
+  const todasIds = (Array.isArray(todas) ? todas : []).map(canonId_).filter(Boolean);
+  if (ids.length > 300 || todasIds.length > 300) throw new Error('Demasiadas manzanas');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = hojaPersonales_(true);
+    let filas = leerFilasPersonales_(sh);
+
+    if (!ids.length) {
+      // Territorio entero (como antes): se borra todo lo de ese territorio.
+      filas = filas.filter(p => p.territorio !== t);
+      if (persona) filas.push({ territorio: t, persona, desde: new Date(), asignadoPor: String(user || ''), manzana: '' });
+    } else {
+      const vieja = filas.find(p => p.territorio === t && !p.manzana);
+      if (vieja) {
+        filas = filas.filter(p => p !== vieja);
+        const yaEstan = new Set(filas.filter(p => p.territorio === t).map(p => p.manzana));
+        todasIds.forEach(id => {
+          if (!yaEstan.has(id)) filas.push(Object.assign({}, vieja, { manzana: id }));
+        });
+      }
+      const cambiar = new Set(ids);
+      filas = filas.filter(p => !(p.territorio === t && cambiar.has(p.manzana)));
+      if (persona) {
+        const ahora = new Date();
+        ids.forEach(id => filas.push({ territorio: t, persona, desde: ahora, asignadoPor: String(user || ''), manzana: id }));
+      }
     }
+
+    // Reescribe la hoja entera (son pocas filas) con el encabezado nuevo.
+    sh.getRange(1, 1, 1, 5).setValues([ENCABEZADO_PERSONALES]);
+    if (sh.getLastRow() >= 2) sh.getRange(2, 1, sh.getLastRow() - 1, 5).clearContent();
+    if (filas.length) {
+      sh.getRange(2, 1, filas.length, 5).setValues(filas.map(p => [
+        p.territorio, p.persona, p.desde || '', p.asignadoPor, p.manzana
+      ]));
+    }
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
   }
-  if (persona) sh.appendRow([t, persona, new Date(), String(user || '')]);
-  SpreadsheetApp.flush();
   try { CacheService.getScriptCache().remove(CACHE_KEY_PERSONALES); } catch (e) {}
   return getPersonalesConCache_();
 }
@@ -477,7 +529,7 @@ function doPost(e) {
       if (!isAdmin_(obj.user, obj.role)) throw new Error('No autorizado');
       const persona = op === 'personal_asignar' ? String(obj.persona || '').trim() : '';
       if (op === 'personal_asignar' && !persona) throw new Error('Falta la persona');
-      const personales = setPersonal_(obj.territorio, persona, obj.user);
+      const personales = setPersonal_(obj.territorio, persona, obj.user, obj.manzanas, obj.todas);
       return jsonOut_({ ok: true, personales });
     }
 

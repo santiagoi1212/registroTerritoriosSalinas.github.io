@@ -340,6 +340,8 @@
   .seccion-personal { border:1px dashed #c4b5fd; border-radius:8px; padding:8px 10px; display:grid; gap:6px; }
   .seccion-personal .titulo { font-size:13px; font-weight:600; color:#6b21a8; }
   .seccion-personal .acciones { display:flex; gap:8px; flex-wrap:wrap; }
+  .seccion-personal .resumen-personal { font-size:12px; color:#6b21a8; }
+  .seccion-personal .resumen-personal:empty { display:none; }
   .btn.violeta-btn { background:#9333ea; }
   .btn.link-btn { background:transparent; color:#6b21a8; border:1px solid #d8b4fe; }
 </style>
@@ -433,15 +435,17 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
         <label for="campoNotas">Comentario</label>
         <textarea id="campoNotas" rows="3" placeholder="Observaciones opcionales"></textarea>
       </div>
-      <!-- Solo admin: asignar el territorio como personal (capa violeta) -->
+      <!-- Solo admin: asignar la manzana como personal (capa violeta) -->
       <div class="seccion-personal" id="seccionPersonal" style="display:none">
-        <div class="titulo">Territorio personal</div>
+        <div class="titulo" id="tituloPersonal">Manzana personal</div>
         <input id="campoPersonal" type="text" list="listaPersonas" placeholder="¿A quién se le asigna? (nombre)" autocomplete="off" />
         <datalist id="listaPersonas"></datalist>
         <div class="acciones">
-          <button class="btn violeta-btn" id="btnAsignarPersonal" type="button">Asignar como personal</button>
+          <button class="btn violeta-btn" id="btnAsignarPersonal" type="button">Asignar manzana</button>
           <button class="btn link-btn" id="btnQuitarPersonal" type="button">Quitar personal</button>
+          <button class="btn link-btn" id="btnAsignarPersonalTodo" type="button">Asignar todo el territorio</button>
         </div>
+        <div class="resumen-personal" id="resumenPersonal"></div>
       </div>
     </div>
     <footer>
@@ -589,12 +593,21 @@ async function cargarDatosDesdeBackend() {
 // Apps Script (>= 2 tiene registrar_varios y territorios personales) y la
 // lista de territorios personales.
 window.__apiVersion = 0;
-window.__personales = new Map(); // territorio (número) -> { territorio, persona, desde, asignadoPor }
+// Personales por manzana: id de manzana -> { territorio, manzana, persona, desde, asignadoPor }.
+// Las filas viejas sin manzana valen para todo el territorio: territorio (número) -> {...}.
+window.__personales = new Map();
+window.__personalesTerr = new Map();
 const CACHE_PERSONALES_KEY = 'salinas_mapa_personales_v1';
 function setPersonales_(lista){
-  window.__personales = new Map((lista || [])
-    .map(p => [toNumeroTerritorio(p.territorio), p])
-    .filter(([t]) => t != null));
+  window.__personales = new Map();
+  window.__personalesTerr = new Map();
+  (lista || []).forEach(p => {
+    const t = toNumeroTerritorio(p.territorio);
+    if (t == null) return;
+    const m = p.manzana ? idKey(p.manzana) : '';
+    if (m) window.__personales.set(m, p);
+    else window.__personalesTerr.set(t, p);
+  });
 }
 function guardarInfoBackend_(payload){
   if (!payload || !Array.isArray(payload.items)) return;
@@ -847,12 +860,22 @@ async function refrescarUnoYRepintar(id, territorio) {
     const $campoPersonal = document.getElementById('campoPersonal');
     const $btnAsignarPersonal = document.getElementById('btnAsignarPersonal');
     const $btnQuitarPersonal = document.getElementById('btnQuitarPersonal');
+    const $btnAsignarPersonalTodo = document.getElementById('btnAsignarPersonalTodo');
+    const $resumenPersonal = document.getElementById('resumenPersonal');
+    let ultimaPersonaAsignada = ''; // para asignar varias manzanas seguidas sin reescribir el nombre
+
+    // Manzanas personales del territorio: [{ id, persona }]
+    function personalesDelTerritorio(t){
+      return manzanasDeTerritorio(t)
+        .map(id => ({ id, p: personalDeManzana(id, t) }))
+        .filter(x => x.p);
+    }
 
     function mostrarInfoTerritorio(terr){
       const t = toNumeroTerritorio(terr);
       const info = window.__ultimaVez.get(t);
       const total = manzanasDeTerritorio(t).length;
-      const personal = personalDe(t);
+      const personal = personalDeManzana($campoPoligono.value, t);
       $infoTerritorio.textContent = '';
       const linea = (etiqueta, valor) => {
         const div = document.createElement('div');
@@ -865,18 +888,28 @@ async function refrescarUnoYRepintar(id, territorio) {
       if (personal) {
         const tag = document.createElement('div');
         tag.className = 'personal-tag';
-        tag.textContent = 'Personal de ' + nombreLindo(personal.persona) + (personal.desde ? ' desde ' + fmtLarga(parsearFecha_(personal.desde)) : '');
+        tag.textContent = 'Manzana personal de ' + nombreLindo(personal.persona) + (personal.desde ? ' desde ' + fmtLarga(parsearFecha_(personal.desde)) : '');
         $infoTerritorio.appendChild(tag);
       }
 
       $textoTodo.textContent = 'Marcar las ' + total + ' manzanas del territorio ' + t + ' como hechas';
 
-      // Territorio personal: solo admin
+      // Manzana personal: solo admin
       if (isAdmin()) {
         cargarListaPublicadores_();
-        $campoPersonal.value = personal ? personal.persona : '';
+        $campoPersonal.value = personal ? personal.persona : ultimaPersonaAsignada;
         $btnQuitarPersonal.style.display = personal ? '' : 'none';
-        $btnAsignarPersonal.textContent = personal ? 'Cambiar persona' : 'Asignar como personal';
+        $btnAsignarPersonal.textContent = personal ? 'Cambiar persona' : 'Asignar manzana ' + $campoPoligono.value;
+        $btnAsignarPersonalTodo.textContent = 'Asignar las ' + total + ' manzanas del territorio';
+        // Resumen de las manzanas personales del territorio, por persona
+        const porPersona = new Map();
+        personalesDelTerritorio(t).forEach(({ id, p }) => {
+          if (!porPersona.has(p.persona)) porPersona.set(p.persona, []);
+          porPersona.get(p.persona).push(id);
+        });
+        $resumenPersonal.textContent = porPersona.size
+          ? 'En el territorio ' + t + ': ' + [...porPersona].map(([persona, ids]) => nombreLindo(persona) + ' (' + ids.join(', ') + ')').join(' · ')
+          : '';
         $seccionPersonal.style.display = '';
       } else {
         $seccionPersonal.style.display = 'none';
@@ -917,28 +950,38 @@ async function refrescarUnoYRepintar(id, territorio) {
       }
     }
 
-    async function cambiarPersonal(op){
+    // op: personal_asignar / personal_quitar. todoElTerritorio: todas sus
+    // manzanas; si no, solo la manzana abierta en el modal.
+    async function cambiarPersonal(op, todoElTerritorio){
       const terr = toNumeroTerritorio($campoTerritorio.value);
-      const persona = $campoPersonal.value.trim();
-      if (window.__apiVersion < 2) { alert('Falta actualizar el Apps Script de territorios para usar territorios personales.'); return; }
+      const manzana = $campoPoligono.value;
+      const todas = manzanasDeTerritorio(terr);
+      const manzanas = todoElTerritorio ? todas : [manzana];
+      const persona = op === 'personal_asignar' ? $campoPersonal.value.trim() : '';
+      if (window.__apiVersion < 3) { alert('Falta actualizar el Apps Script de territorios para asignar manzanas personales.'); return; }
       if (op === 'personal_asignar' && !persona) { $campoPersonal.focus(); (window.showToast || alert)('Escribí a quién se le asigna.'); return; }
-      if (op === 'personal_quitar' && !confirm('¿Quitar el territorio ' + terr + ' como personal?')) return;
+      if (op === 'personal_quitar' && !confirm('¿Quitar la manzana ' + manzana + ' como personal?')) return;
+      if (todoElTerritorio && !confirm('¿Asignar las ' + todas.length + ' manzanas del territorio ' + terr + ' a ' + persona + '?')) return;
       try {
         showBusy(op === 'personal_quitar' ? 'Quitando…' : 'Asignando…');
-        const data = await postOp({ op, territorio: String(terr), persona, user: AuthApp.getUsername(), role: AuthApp.getRole() });
+        const data = await postOp({ op, territorio: String(terr), manzanas, todas, persona, user: AuthApp.getUsername(), role: AuthApp.getRole() });
         setPersonales_(data.personales);
         try { localStorage.setItem(CACHE_PERSONALES_KEY, JSON.stringify(data.personales || [])); } catch(_){}
+        if (op === 'personal_asignar') ultimaPersonaAsignada = persona;
         repintarTerritorio($campoTerritorio.value);
         mostrarInfoTerritorio(terr);
-        (window.showToast || console.log)(op === 'personal_quitar' ? 'Ya no es territorio personal' : 'Territorio ' + terr + ' asignado a ' + persona, 'success');
+        (window.showToast || console.log)(
+          op === 'personal_quitar' ? 'La manzana ' + manzana + ' ya no es personal'
+          : (todoElTerritorio ? 'Territorio ' + terr : 'Manzana ' + manzana) + ' asignada a ' + persona, 'success');
       } catch (e) {
         alert('No se pudo guardar: ' + (e.message || e));
       } finally {
         hideBusy();
       }
     }
-    $btnAsignarPersonal.addEventListener('click', () => cambiarPersonal('personal_asignar'));
-    $btnQuitarPersonal.addEventListener('click', () => cambiarPersonal('personal_quitar'));
+    $btnAsignarPersonal.addEventListener('click', () => cambiarPersonal('personal_asignar', false));
+    $btnQuitarPersonal.addEventListener('click', () => cambiarPersonal('personal_quitar', false));
+    $btnAsignarPersonalTodo.addEventListener('click', () => cambiarPersonal('personal_asignar', true));
 
     $campoEstado.addEventListener('change', actualizarObligatoriedadComentario);
     $campoNotas.addEventListener('input', actualizarObligatoriedadComentario);
@@ -1344,16 +1387,16 @@ const labelsLayer   = L.featureGroup().addTo(map);
     // Color + texto al pasar el mouse: si la manzana está pendiente, muestra
     // la observación de qué se hizo; si no, saca el tooltip.
     function aplicarEstadoManzana(layer) {
-      // Territorio personal: sus manzanas van del color que les corresponde
-      // por sus registros, igual que el resto; lo que lo distingue es la
-      // capa violeta traslúcida sobre el territorio (ver actualizarCartelesTerritorio).
-      const personal = personalDe(layer.__terr);
+      // Manzana personal: va del color que le corresponde por sus registros,
+      // igual que el resto; lo que la distingue es la capa violeta
+      // traslúcida encima (ver actualizarCartelesTerritorio).
+      const personal = personalDeManzana(layer.__polyId, layer.__terr);
       layer.setStyle({ fillColor: getFillHexFromDatos(layer.__polyId) });
       const d = __datosMap.get(idKey(layer.__polyId));
       layer.unbindTooltip();
       if (personal) {
         const cont = document.createElement('div');
-        cont.appendChild(document.createTextNode('Territorio personal de ' + (nombreLindo(personal.persona) || '—')));
+        cont.appendChild(document.createTextNode('Manzana personal de ' + (nombreLindo(personal.persona) || '—')));
         const desde = parsearFecha_(personal.desde);
         if (desde) {
           cont.appendChild(document.createElement('br'));
@@ -1564,18 +1607,41 @@ function haceCuanto(d){
 
 // ===== Territorios personales (violeta) =====
 const COLOR_PERSONAL = '#9333ea';
-function personalDe(terr){
-  return window.__personales ? window.__personales.get(toNumeroTerritorio(terr)) : null;
+// Personal de una manzana: la asignación de esa manzana o, si es una fila
+// vieja de territorio entero, la del territorio.
+function personalDeManzana(polyId, terr){
+  const p = window.__personales && window.__personales.get(idKey(polyId));
+  if (p && toNumeroTerritorio(p.territorio) === toNumeroTerritorio(terr)) return p;
+  return (window.__personalesTerr && window.__personalesTerr.get(toNumeroTerritorio(terr))) || null;
+}
+// ¿Tiene el territorio alguna manzana personal?
+function territorioTienePersonal(terr){
+  const t = toNumeroTerritorio(terr);
+  if (window.__personalesTerr.has(t)) return true;
+  for (const p of window.__personales.values()) if (toNumeroTerritorio(p.territorio) === t) return true;
+  return false;
 }
 
-// Cartel de cada territorio: número + fecha de la última vez completado;
-// capa violeta traslúcida sobre el territorio si es personal.
+// Cartel de cada territorio: número + fecha de la última vez completado
+// (violeta si tiene manzanas personales); capa violeta traslúcida sobre
+// cada manzana personal.
 window.__cartelesTerr = new Map(); // terr -> { marker, poly }
 function actualizarCartelesTerritorio(){
   sombraPersonalLayer.clearLayers();
+  const personas = new Map(); // persona -> cantidad de manzanas
+  polygonsLayer.eachLayer(layer => {
+    const p = personalDeManzana(layer.__polyId, layer.__terr);
+    if (!p) return;
+    personas.set(p.persona, (personas.get(p.persona) || 0) + 1);
+    L.polygon(layer.getLatLngs(), {
+      color: COLOR_PERSONAL, weight: 2.5, opacity: 0.95, dashArray: '6 4',
+      fill: true, fillColor: COLOR_PERSONAL, fillOpacity: 0.38,
+      interactive: false, lineJoin: 'round'
+    }).addTo(sombraPersonalLayer);
+  });
   window.__cartelesTerr.forEach(({ marker, poly }, terr) => {
     const info = window.__ultimaVez.get(terr);
-    const personal = personalDe(terr);
+    const personal = territorioTienePersonal(terr);
     const fecha = info && info.fecha ? '✓ ' + fmtCorta(info.fecha) : '';
     if (marker) {
       marker.setIcon(L.divIcon({
@@ -1586,20 +1652,16 @@ function actualizarCartelesTerritorio(){
       }));
     }
     if (poly) poly.setStyle({ color: COLOR_TERRITORIO, weight: 2.5, opacity: 0.9 });
-    if (poly && personal) {
-      L.polygon(poly.getLatLngs(), {
-        color: COLOR_PERSONAL, weight: 3, opacity: 0.95, dashArray: '8 5',
-        fill: true, fillColor: COLOR_PERSONAL, fillOpacity: 0.38,
-        interactive: false, lineJoin: 'round'
-      }).addTo(sombraPersonalLayer);
-    }
   });
   const ref = document.getElementById('ref-personal');
   if (ref) {
-    const n = window.__personales ? window.__personales.size : 0;
+    const n = [...personas.values()].reduce((a, b) => a + b, 0);
     ref.hidden = !n;
     const cant = document.getElementById('ref-personal-cant');
-    if (cant) { cant.textContent = n ? n + (n === 1 ? ' terr.' : ' terrs.') : ''; cant.title = [...window.__personales.values()].map(p => 'T' + p.territorio + ': ' + p.persona).join('\n'); }
+    if (cant) {
+      cant.textContent = n ? n + ' manz.' : '';
+      cant.title = [...personas].map(([persona, c]) => persona + ': ' + c + (c === 1 ? ' manzana' : ' manzanas')).join('\n');
+    }
   }
 }
 
