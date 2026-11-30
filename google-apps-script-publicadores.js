@@ -165,6 +165,7 @@ function doPostInforme_(e) {
   try {
     const hoja = obtenerHojaRespuestas();
     const p = e.parameter;
+    asegurarColumnaCredito_(hoja);
 
     hoja.appendRow([
       new Date(),
@@ -177,6 +178,7 @@ function doPostInforme_(e) {
       p.cursos || "",
       p.horas || "",
       p.comentarios || "",
+      p.credito || "", // K Horas de crédito (solo Precursor Regular)
     ]);
 
     return respuesta({ status: "ok" });
@@ -361,10 +363,21 @@ function obtenerHojaRespuestas() {
       "Número de cursos bíblicos dirigidos",
       "Horas",
       "Comentarios",
+      ENCABEZADO_CREDITO,
     ]);
   }
 
   return hoja;
+}
+
+// Columna K de "Respuestas": horas de crédito del Precursor Regular. Se
+// suman a las horas (columna I) al calcular los totales (ver
+// informes-predicacion/apps-script/Code.gs, parseRespuestasSheet_). Las
+// hojas creadas antes no tienen el encabezado: se agrega solo.
+const ENCABEZADO_CREDITO = "Horas de crédito";
+function asegurarColumnaCredito_(hoja) {
+  const celda = hoja.getRange(1, 11);
+  if (!String(celda.getValue() || "").trim()) celda.setValue(ENCABEZADO_CREDITO);
 }
 
 // Convierte "31/08/2026" (o "31/8/2026") a un objeto Date real — para que
@@ -393,6 +406,7 @@ function importarRespuestas(data) {
   if (!filas.length) return { ok: false, error: "No hay filas para importar" };
 
   const hoja = obtenerHojaRespuestas();
+  asegurarColumnaCredito_(hoja);
   const valores = filas.map((f) => [
     parsearFechaDDMMYYYY_(f.fecha) || new Date(),
     f.grupo || "",
@@ -404,10 +418,11 @@ function importarRespuestas(data) {
     f.cursos || "",
     f.horas || "",
     f.comentarios || "",
+    f.credito || "",
   ]);
 
   const primeraFilaLibre = hoja.getLastRow() + 1;
-  hoja.getRange(primeraFilaLibre, 1, valores.length, 10).setValues(valores);
+  hoja.getRange(primeraFilaLibre, 1, valores.length, 11).setValues(valores);
 
   return { ok: true, agregadas: valores.length };
 }

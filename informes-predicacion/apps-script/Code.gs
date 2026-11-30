@@ -111,7 +111,8 @@ var CACHE_SHEET_NAME = 'Cache';
 // Pestaña (dentro de la planilla padrón) donde guarda cada informe mensual
 // el formulario del portal (informes/index.html, vía el Apps Script de
 // Publicadores): A Fecha de envío, B Grupo, C Nombre, D Mes, E Año,
-// F Participó, G Situación, H Cursos, I Horas, J Comentarios.
+// F Participó, G Situación, H Cursos, I Horas, J Comentarios, K Horas de
+// crédito (solo Precursor Regular; se suman a I — ver parseRespuestasSheet_).
 // Desde el 28/09/2026 es la ÚNICA fuente en vivo de recomputeCache(): las 5
 // planillas de formulario (FORM_SHEETS) ya no se leen — lo que tenían quedó
 // guardado una sola vez en "Historico" con congelarFormulariosEnHistorico().
@@ -539,12 +540,23 @@ function importHistoricalSummary() {
   return resumen;
 }
 
+// Horas + horas de crédito (cualquiera de las dos puede venir vacía; acepta
+// coma decimal). Sin ninguna de las dos → NaN (= sin horas).
+function sumarHorasYCredito_(horas, credito) {
+  var h = parseFloat(String(horas == null ? '' : horas).replace(',', '.'));
+  var c = parseFloat(String(credito == null ? '' : credito).replace(',', '.'));
+  if (isNaN(h) && isNaN(c)) return NaN;
+  return (isNaN(h) ? 0 : h) + (isNaN(c) ? 0 : c);
+}
+
 // Filas de la pestaña "Respuestas" en el mismo formato que parseFormMatrix_
 // (así el resto de recomputeCache no cambia). Columnas fijas por posición.
 function parseRespuestasSheet_(sheet) {
   var last = sheet.getLastRow();
   if (last < 2) return [];
-  var values = sheet.getRange(2, 1, last - 1, 10).getValues();
+  // K (11) = horas de crédito; las hojas viejas pueden no tener esa columna.
+  var cols = Math.min(11, sheet.getMaxColumns());
+  var values = sheet.getRange(2, 1, last - 1, cols).getValues();
   var out = [];
   values.forEach(function (row) {
     var rawName = (row[2] == null ? '' : row[2]).toString().trim();
@@ -552,7 +564,8 @@ function parseRespuestasSheet_(sheet) {
     var mIdx = monthIndex_(row[3]);
     var yearNum = parseInt((row[4] == null ? '' : row[4]).toString().trim(), 10);
     var partNorm = normalize_(row[5]);
-    var horasNum = parseFloat(row[8]);
+    // Horas totales = horas del campo "Horas" + horas de crédito.
+    var horasNum = sumarHorasYCredito_(row[8], row[10]);
     var cursosNum = parseFloat(row[7]);
     var ts = row[0];
     out.push({

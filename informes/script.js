@@ -13,6 +13,9 @@ const btnEnviar = document.getElementById("btn-enviar");
 const cursosInput = document.getElementById("cursos");
 const horasInput = document.getElementById("horas");
 const campoHoras = document.getElementById("campo-horas");
+const campoCredito = document.getElementById("campo-credito");
+const campoCreditoHoras = document.getElementById("campo-credito-horas");
+const creditoInput = document.getElementById("credito");
 const mesSelect = document.getElementById("mes");
 const anioSelect = document.getElementById("anio");
 
@@ -73,6 +76,10 @@ cursosInput.addEventListener("paste", (e) => setTimeout(() => sanearInput(e, fal
 horasInput.addEventListener("keydown", soloDecimales);
 horasInput.addEventListener("input", (e) => sanearInput(e, true));
 horasInput.addEventListener("paste", (e) => setTimeout(() => sanearInput(e, true)));
+
+creditoInput.addEventListener("keydown", soloDecimales);
+creditoInput.addEventListener("input", (e) => sanearInput(e, true));
+creditoInput.addEventListener("paste", (e) => setTimeout(() => sanearInput(e, true)));
 
 function urlPublicadores() {
   const separador = SCRIPT_URL.includes("?") ? "&" : "?";
@@ -221,6 +228,8 @@ function actualizarPorGrupo() {
     nombreOtro.required = false;
     camposParticipacion.classList.add("hidden");
     campoHoras.classList.remove("hidden");
+    campoCredito.classList.add("hidden");
+    limpiarCredito();
   }
 }
 
@@ -245,7 +254,39 @@ function actualizarVisibilidadHoras() {
   } else {
     campoHoras.classList.remove("hidden");
   }
+  actualizarVisibilidadCredito();
 }
+
+// Horas de crédito: solo para Precursor Regular. Si contesta "Si", se pide
+// cuántas (obligatorio); si cambia de situación o contesta "No", se borra.
+function tieneCredito() {
+  const sel = form.querySelector('input[name="tiene-credito"]:checked');
+  return sel ? sel.value === "Si" : false;
+}
+
+function limpiarCredito() {
+  form.querySelectorAll('input[name="tiene-credito"]').forEach((r) => { r.checked = false; });
+  creditoInput.value = "";
+  creditoInput.required = false;
+  campoCreditoHoras.classList.add("hidden");
+}
+
+function actualizarVisibilidadCredito() {
+  if (situacion.value === "Precursor Regular") {
+    campoCredito.classList.remove("hidden");
+    const si = tieneCredito();
+    campoCreditoHoras.classList.toggle("hidden", !si);
+    creditoInput.required = si;
+    if (!si) creditoInput.value = "";
+  } else {
+    campoCredito.classList.add("hidden");
+    limpiarCredito();
+  }
+}
+
+form.querySelectorAll('input[name="tiene-credito"]').forEach((radio) => {
+  radio.addEventListener("change", actualizarVisibilidadCredito);
+});
 
 function actualizarVisibilidadParticipacion() {
   const seleccion = form.querySelector('input[name="participo"]:checked');
@@ -258,6 +299,7 @@ function actualizarVisibilidadParticipacion() {
     document.getElementById("cursos").value = "";
     document.getElementById("horas").value = "";
     document.getElementById("comentarios").value = "";
+    limpiarCredito();
   }
 }
 
@@ -309,6 +351,12 @@ form.addEventListener("submit", async (e) => {
     participo === "Si" ? document.getElementById("horas").value : ""
   );
   datos.append(
+    "credito",
+    participo === "Si" && situacion.value === "Precursor Regular" && tieneCredito()
+      ? creditoInput.value
+      : ""
+  );
+  datos.append(
     "comentarios",
     participo === "Si" ? document.getElementById("comentarios").value : ""
   );
@@ -331,6 +379,8 @@ form.addEventListener("submit", async (e) => {
       nombreOtro.classList.add("hidden");
       camposParticipacion.classList.add("hidden");
       campoHoras.classList.remove("hidden");
+      campoCredito.classList.add("hidden");
+      limpiarCredito();
       preseleccionarMesAnio();
     } else {
       throw new Error(resultado.message || "Error desconocido");
