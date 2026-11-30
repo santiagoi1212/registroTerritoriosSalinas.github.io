@@ -22,6 +22,8 @@
 <script src="../app-auth.js"></script>
 <script src="./estado-actividad.js"></script>
 <style>
+  .credito{ color:var(--muted); font-size:.85em; white-space:nowrap; }
+  .credito-obs{ color:var(--muted); font-size:.82em; font-style:italic; margin-top:2px; text-align:left; }
   :root{
     --bg:#0b1220; --card:#111a2e; --card-2:#0f1728; --border:#22304a;
     --text:#e5e7eb; --muted:#94a3b8; --accent:#3b82f6;
@@ -159,7 +161,7 @@
 <script>
 (function () {
   var API_URL = (window.APP_CONFIG && window.APP_CONFIG.INFORMES_PREDICACION_API_URL) || '';
-  var CACHE_KEY = 'salinas_informes_grupo_v4';
+  var CACHE_KEY = 'salinas_informes_grupo_v6';
   var MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
   var SITUACIONES = [
     { k: 'Publicador', css: 'var(--publicador)' },
@@ -187,7 +189,7 @@
       roster: (data.roster || []).map(function (r) { return { grupo: Number(r.grupo), nombre: r.nombre, estado: r.estado || '' }; }),
       rows: (data.rows || []).map(function (r) {
         return { nombre: r.nombre, periodKey: Number(r.periodKey), situacion: r.situacion || '',
-          participo: r.participo, horas: r.horas, cursos: r.cursos };
+          participo: r.participo, horas: r.horas, credito: r.credito, comentario: r.comentario || null, cursos: r.cursos };
       })
     };
   }
@@ -385,6 +387,12 @@
     }
     return null;
   }
+  // Horas (ya incluyen el crédito) + aclaración de cuántas son de crédito.
+  function horasTxt(r, sinObs) {
+    if (num(r.horas) == null) return '—';
+    return esc(r.horas) + (num(r.credito) ? ' <span class="credito">(incl. ' + esc(r.credito) + ' de crédito)</span>' +
+      (r.comentario && !sinObs ? '<div class="credito-obs">' + esc(r.comentario) + '</div>' : '') : '');
+  }
   function valor(v) { return v === null || v === undefined || v === '' ? '—' : esc(v); }
 
   function abrirPop(btn) {
@@ -395,7 +403,9 @@
     pop.innerHTML = '<h3>' + esc(nombre) + '</h3><div class="pop-mes">' + esc(etiquetaMes(mesSel)) + '</div>' +
       '<dl><dt>Situación</dt><dd>' + valor(r.situacion) + '</dd>' +
       '<dt>Participó</dt><dd>' + participo + '</dd>' +
-      '<dt>Horas</dt><dd>' + valor(r.horas) + '</dd>' +
+      '<dt>Horas</dt><dd>' + horasTxt(r, true) + '</dd>' +
+      (num(r.credito) ? '<dt>Horas de crédito</dt><dd>' + esc(r.credito) + '</dd>' : '') +
+      (num(r.credito) && r.comentario ? '<dt>Observación</dt><dd>' + esc(r.comentario) + '</dd>' : '') +
       '<dt>Cursos bíblicos</dt><dd>' + valor(r.cursos) + '</dd></dl>';
     if (popDe) popDe.classList.remove('activo');
     popDe = btn;
@@ -583,7 +593,7 @@
     return '<table><thead><tr><th>Nombre</th><th>Grupo</th>' + (conHoras ? '<th class="num">Horas</th>' : '') + '<th class="num">Cursos</th></tr></thead><tbody>' +
       lista.map(function (x) {
         return '<tr><td>' + esc(x.nombre) + '</td><td>' + x.grupo + '</td>' +
-          (conHoras ? '<td class="num">' + (num(x.r.horas) == null ? '—' : x.r.horas) + '</td>' : '') +
+          (conHoras ? '<td class="num">' + horasTxt(x.r) + '</td>' : '') +
           '<td class="num">' + (num(x.r.cursos) == null ? '—' : x.r.cursos) + '</td></tr>';
       }).join('') + '</tbody></table>';
   }

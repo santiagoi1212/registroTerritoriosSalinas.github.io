@@ -231,6 +231,8 @@
 
   .pub-summary { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
   .pub-summary h2 { font-size: 1.05rem; margin: 0 0 12px; }
+  .pub-credito { color: var(--text-muted); font-size: 0.85em; white-space: nowrap; }
+  .pub-credito-obs { color: var(--text-muted); font-size: 0.82em; font-style: italic; margin-top: 2px; }
   .pub-cursos-mes { color: var(--text-muted); font-weight: 500; font-size: 0.9rem; }
   #pub-cursos { margin-bottom: 20px; }
   .pub-cursos-tabla { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
@@ -711,13 +713,26 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
   //    Solo se muestran los años en los que en algún mes figuró como
   //    "Precursor Regular" (hasRegular).
   // ---------------------------------------------------------------------
+  // Horas de un mes con la aclaración del crédito (Precursor Regular): las
+  // horas ya vienen sumadas (campo Horas + crédito) desde el Apps Script.
+  // Si el informe con crédito trae un comentario, va debajo.
+  function horasConCreditoHtml(horas, credito, comentario) {
+    if (horas == null) return "—";
+    var conCredito = typeof credito === "number" && credito > 0;
+    return escapeHtml(String(horas)) + (conCredito
+      ? ' <span class="pub-credito">(incl. ' + escapeHtml(String(credito)) + " de crédito)</span>" : "") +
+      (conCredito && comentario ? '<div class="pub-credito-obs">' + escapeHtml(comentario) + "</div>" : "");
+  }
+
   function serviceYearBuckets(name) {
     var hist = STATE.rowsByName[name] || [];
     var byYear = {};
     hist.forEach(function (r) {
       var svcStart = serviceYearStart(r.periodKey);
-      if (!byYear[svcStart]) byYear[svcStart] = { months: {}, hasRegular: false };
+      if (!byYear[svcStart]) byYear[svcStart] = { months: {}, creditos: {}, comentarios: {}, hasRegular: false };
       byYear[svcStart].months[r.periodKey % 12] = r.horas;
+      byYear[svcStart].creditos[r.periodKey % 12] = r.credito;
+      byYear[svcStart].comentarios[r.periodKey % 12] = r.comentario;
       if (r.situacion === "Precursor Regular") byYear[svcStart].hasRegular = true;
     });
     return byYear;
@@ -978,21 +993,25 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
   function svcYearTableHtml(svcStart, bucket, isCurrent) {
     var rowsHtml = SERVICE_YEAR_MONTH_ORDER.map(function (m) {
       var horas = bucket.months.hasOwnProperty(m) ? bucket.months[m] : null;
-      return "<tr><td>" + escapeHtml(titleCase(MONTHS[m])) + "</td><td>" + (horas == null ? "—" : horas) + "</td></tr>";
+      return "<tr><td>" + escapeHtml(titleCase(MONTHS[m])) + "</td><td>" + horasConCreditoHtml(horas, bucket.creditos[m], bucket.comentarios[m]) + "</td></tr>";
     }).join("");
     var total = SERVICE_YEAR_MONTH_ORDER.reduce(function (sum, m) {
       return sum + (typeof bucket.months[m] === "number" ? bucket.months[m] : 0);
     }, 0);
+    var totalCredito = SERVICE_YEAR_MONTH_ORDER.reduce(function (sum, m) {
+      return sum + (typeof bucket.creditos[m] === "number" ? bucket.creditos[m] : 0);
+    }, 0);
+    var creditoTxt = totalCredito > 0 ? " (incl. " + totalCredito + " de crédito)" : "";
     var goalHtml = "";
     if (isCurrent) {
       var remaining = Math.max(0, REGULAR_PIONEER_GOAL_HOURS - total);
       var pct = Math.max(0, Math.min(100, Math.round((total / REGULAR_PIONEER_GOAL_HOURS) * 100)));
       goalHtml = '<div class="pub-goal-bar-wrap"><div class="pub-goal-bar-fill" style="width:' + pct + '%"></div></div>' +
-        '<p class="pub-goal-line">Lleva <b>' + total + '</b> horas en este año de servicio (' + pct + '%) · ' +
+        '<p class="pub-goal-line">Lleva <b>' + total + '</b> horas' + creditoTxt + ' en este año de servicio (' + pct + '%) · ' +
         "le faltan <b>" + remaining + "</b> para llegar a " + REGULAR_PIONEER_GOAL_HOURS + ".</p>";
     }
     return '<details class="pub-svc-year"' + (isCurrent ? " open" : "") + "><summary>" +
-      escapeHtml(serviceYearLabel(svcStart)) + " — total " + total + " h" + (isCurrent ? " (en curso)" : "") + "</summary>" +
+      escapeHtml(serviceYearLabel(svcStart)) + " — total " + total + " h" + creditoTxt + (isCurrent ? " (en curso)" : "") + "</summary>" +
       '<div class="pub-table-wrap"><table><thead><tr><th>Mes</th><th>Horas</th></tr></thead><tbody>' + rowsHtml + "</tbody></table></div>" +
       goalHtml + "</details>";
   }
@@ -1021,7 +1040,7 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
       var participoTxt = r.missing ? "No informó" : (r.participo === true ? "Sí" : (r.participo === false ? "No" : "—"));
       return '<tr class="' + (r.missing || !participoEnMes(r) ? "pub-missing-row" : "") + '"><td>' +
         escapeHtml(periodLabel(r.periodKey)) + "</td><td>" + (r.situacion ? situacionBadge(r.situacion) : "—") + "</td><td>" +
-        (r.horas == null ? "—" : r.horas) + "</td><td>" + participoTxt + "</td></tr>";
+        horasConCreditoHtml(r.horas, r.credito, r.comentario) + "</td><td>" + participoTxt + "</td></tr>";
     }).join("");
     return '<div class="pub-table-wrap"><table><thead><tr><th>Mes</th><th>Situación</th><th>Horas</th><th>Participó</th></tr></thead><tbody>' +
       rowsHtml + "</tbody></table></div>";

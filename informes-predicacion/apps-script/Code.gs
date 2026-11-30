@@ -285,6 +285,24 @@ function armarRespuestaCache_() {
   return jsonOutput(result);
 }
 
+// Columnas de "Cache" e "Historico":
+//  K "Auxiliar" = 15 o 30 (tipo de Precursor Auxiliar, sale de la situación
+//    informada; las filas viejas lo conservan tal cual).
+//  L "Credito"  = horas de crédito del Precursor Regular, ya INCLUIDAS en
+//    "Horas" (se guardan aparte solo para mostrarlas).
+//  M "Comentario" = el comentario del informe, SOLO si tiene horas de
+//    crédito (para mostrarlo junto al crédito; los demás comentarios no
+//    salen de "Respuestas").
+var CACHE_HEADER = ['Grupo', 'Nombre', 'Año', 'Mes', 'MesIndex', 'PeriodKey', 'Situacion', 'Horas', 'Participo', 'Cursos', 'Auxiliar', 'Credito', 'Comentario'];
+
+// "Precursor Auxiliar 15 horas" / "… 30hs" → 15 / 30; cualquier otra → null.
+function auxiliarHoras_(situacionRaw) {
+  var n = normalize_(situacionRaw);
+  if (n.indexOf('auxiliar') === -1) return null;
+  var m = n.match(/(?:^|\D)(15|30)(?!\d)/);
+  return m ? Number(m[1]) : null;
+}
+
 function readCacheSheet_(sheet) {
   var values = sheet.getDataRange().getValues();
   if (values.length < 2) return [];
@@ -301,7 +319,10 @@ function readCacheSheet_(sheet) {
         situacion: r[6],
         horas: (r[7] === '' || r[7] == null) ? null : Number(r[7]),
         participo: r[8] === 'SI' ? true : (r[8] === 'NO' ? false : null),
-        cursos: (r[9] === '' || r[9] == null || isNaN(Number(r[9]))) ? null : Number(r[9])
+        cursos: (r[9] === '' || r[9] == null || isNaN(Number(r[9]))) ? null : Number(r[9]),
+        auxiliar: (r[10] === '' || r[10] == null || isNaN(Number(r[10]))) ? null : Number(r[10]),
+        credito: (r[11] === '' || r[11] == null || isNaN(Number(r[11])) || Number(r[11]) <= 0) ? null : Number(r[11]),
+        comentario: (r[12] == null || String(r[12]).trim() === '') ? null : String(r[12]).trim()
       };
     });
 }
@@ -399,7 +420,10 @@ function recomputeCache() {
       row.situacionBucket || 'Otro',
       row.horas == null ? '' : row.horas,
       row.participated === true ? 'SI' : (row.participated === false ? 'NO' : ''),
-      row.cursos == null ? '' : row.cursos
+      row.cursos == null ? '' : row.cursos,
+      row.auxiliar == null ? '' : row.auxiliar,
+      row.credito == null ? '' : row.credito,
+      row.comentario == null ? '' : row.comentario
     ];
   });
 
@@ -409,7 +433,7 @@ function recomputeCache() {
     return a[5] - b[5];
   });
 
-  var header = ['Grupo', 'Nombre', 'Año', 'Mes', 'MesIndex', 'PeriodKey', 'Situacion', 'Horas', 'Participo', 'Cursos'];
+  var header = CACHE_HEADER;
 
   // "Historico" funciona como registro permanente: se le guarda lo mismo que
   // a "Cache" (Historico + Respuestas, con prioridad Respuestas). Así, si una
@@ -507,7 +531,10 @@ function importHistoricalSummary() {
       row.situacionBucket || 'Otro',
       row.horas == null ? '' : row.horas,
       row.participated === true ? 'SI' : (row.participated === false ? 'NO' : ''),
-      row.cursos == null ? '' : row.cursos
+      row.cursos == null ? '' : row.cursos,
+      row.auxiliar == null ? '' : row.auxiliar,
+      row.credito == null ? '' : row.credito,
+      row.comentario == null ? '' : row.comentario
     ];
     agregadas++;
   });
@@ -518,7 +545,7 @@ function importHistoricalSummary() {
     return a[5] - b[5];
   });
   if (!histSheet) histSheet = ss.insertSheet(HISTORICAL_SHEET_NAME);
-  var header = ['Grupo', 'Nombre', 'Año', 'Mes', 'MesIndex', 'PeriodKey', 'Situacion', 'Horas', 'Participo', 'Cursos'];
+  var header = CACHE_HEADER;
   escribirTabla_(histSheet, header, outRows);
 
   // Se SUMAN a la lista de sin coincidencia (no la reemplazan).
@@ -566,6 +593,7 @@ function parseRespuestasSheet_(sheet) {
     var partNorm = normalize_(row[5]);
     // Horas totales = horas del campo "Horas" + horas de crédito.
     var horasNum = sumarHorasYCredito_(row[8], row[10]);
+    var creditoNum = parseFloat(String(row[10] == null ? '' : row[10]).replace(',', '.'));
     var cursosNum = parseFloat(row[7]);
     var ts = row[0];
     out.push({
@@ -575,7 +603,12 @@ function parseRespuestasSheet_(sheet) {
       year: isNaN(yearNum) ? null : yearNum,
       participated: partNorm === 'si' ? true : (partNorm === 'no' ? false : null),
       situacionBucket: classifySituacion_((row[6] == null ? '' : row[6]).toString().trim()),
+      auxiliar: auxiliarHoras_(row[6]),
       horas: isNaN(horasNum) ? null : horasNum,
+      credito: (isNaN(creditoNum) || creditoNum <= 0) ? null : creditoNum,
+      // J Comentarios: solo se guarda si el informe tiene horas de crédito.
+      comentario: (!isNaN(creditoNum) && creditoNum > 0 && String(row[9] == null ? '' : row[9]).trim())
+        ? String(row[9]).trim() : null,
       cursos: isNaN(cursosNum) ? null : cursosNum,
       timestampMs: (Object.prototype.toString.call(ts) === '[object Date]') ? ts.getTime() : 0,
       periodKey: (mIdx >= 0 && !isNaN(yearNum)) ? (yearNum * 12 + mIdx) : null,
@@ -645,7 +678,10 @@ function congelarFormulariosEnHistorico() {
       row.situacionBucket || 'Otro',
       row.horas == null ? '' : row.horas,
       row.participated === true ? 'SI' : (row.participated === false ? 'NO' : ''),
-      row.cursos == null ? '' : row.cursos
+      row.cursos == null ? '' : row.cursos,
+      row.auxiliar == null ? '' : row.auxiliar,
+      row.credito == null ? '' : row.credito,
+      row.comentario == null ? '' : row.comentario
     ];
   });
 
@@ -655,7 +691,7 @@ function congelarFormulariosEnHistorico() {
     return a[5] - b[5];
   });
   if (!histSheet) histSheet = ss.insertSheet(HISTORICAL_SHEET_NAME);
-  var header = ['Grupo', 'Nombre', 'Año', 'Mes', 'MesIndex', 'PeriodKey', 'Situacion', 'Horas', 'Participo', 'Cursos'];
+  var header = CACHE_HEADER;
   escribirTabla_(histSheet, header, outRows); // sin vaciar antes (ver escribirTabla_)
 
   // Los nombres que no cruzaron quedan en el aviso de la página (igual que
@@ -868,7 +904,7 @@ function aplicarCorrecciones() {
 function reconstruirHistorico() {
   var ss = SpreadsheetApp.openById(ROSTER_SHEET.id);
   var roster = parseRosterMatrix_(matrixFromSheet_(getSheetByGid_(ss, ROSTER_SHEET.gid)));
-  var header = ['Grupo', 'Nombre', 'Año', 'Mes', 'MesIndex', 'PeriodKey', 'Situacion', 'Horas', 'Participo', 'Cursos'];
+  var header = CACHE_HEADER;
   var fila = function (grupo, canonical, row) {
     return [
       grupo, canonical, Math.floor(row.periodKey / 12),
@@ -876,7 +912,10 @@ function reconstruirHistorico() {
       row.situacionBucket || 'Otro',
       row.horas == null ? '' : row.horas,
       row.participated === true ? 'SI' : (row.participated === false ? 'NO' : ''),
-      row.cursos == null ? '' : row.cursos
+      row.cursos == null ? '' : row.cursos,
+      row.auxiliar == null ? '' : row.auxiliar,
+      row.credito == null ? '' : row.credito,
+      row.comentario == null ? '' : row.comentario
     ];
   };
 
@@ -943,7 +982,10 @@ function rowObjectToArray_(r) {
     r.grupo, r.nombre, r.anio, r.mes, r.mesIndex, r.periodKey, r.situacion,
     r.horas == null ? '' : r.horas,
     r.participo === true ? 'SI' : (r.participo === false ? 'NO' : ''),
-    r.cursos == null ? '' : r.cursos
+    r.cursos == null ? '' : r.cursos,
+    r.auxiliar == null ? '' : r.auxiliar,
+    r.credito == null ? '' : r.credito,
+    r.comentario == null ? '' : r.comentario
   ];
 }
 
@@ -1173,6 +1215,7 @@ function parseFormMatrix_(matrix) {
       year: isNaN(yearNum) ? null : yearNum,
       participated: partNorm === 'si' ? true : (partNorm === 'no' ? false : null),
       situacionBucket: classifySituacion_(situacionRaw),
+      auxiliar: auxiliarHoras_(situacionRaw),
       horas: isNaN(horasNum) ? null : horasNum,
       cursos: isNaN(cursosNum) ? null : cursosNum,
       timestampMs: timestampMs,
@@ -1220,6 +1263,7 @@ function parseHistoricalMatrix_(matrix) {
       year: isNaN(yearNum) ? null : yearNum,
       participated: partNorm === 'si' ? true : (partNorm === 'no' ? false : null),
       situacionBucket: classifySituacion_(situacionRaw),
+      auxiliar: auxiliarHoras_(situacionRaw),
       horas: isNaN(horasNum) ? null : horasNum,
       cursos: isNaN(cursosNum) ? null : cursosNum,
       timestampMs: 0,
