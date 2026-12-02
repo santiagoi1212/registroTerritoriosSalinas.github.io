@@ -92,7 +92,7 @@ Cada vez que edites `Code.gs`, tenés que crear una nueva implementación (o
 
 ## Ficha por persona (click en un nombre)
 
-Cada nombre en las tarjetas (falten, sin actividad, o en la lista completa
+Cada nombre en las tarjetas (falten, sin actividad, inactivos, o en la lista completa
 de "Integrantes del grupo") es clicable y abre su ficha con:
 
 - **Estado** — Activo / Irregular / Inactivo, según los últimos 6 meses con
