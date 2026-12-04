@@ -23,7 +23,8 @@ Necesita Node 18 o más nuevo.
 | `tests/estado-actividad.test.js` | La regla Activo / Irregular / Inactivo, el aviso "pasa a inactivo el mes que viene" y la lista de inactivos que se sacan del padrón. |
 | `tests/consultas-google.test.js` | **Cuántas consultas a Google** hace el sitio al cargar Publicadores: primera carga, recargas, caché vencida, Refrescar, ediciones, errores y reintentos. |
 | `tests/apps-script-publicadores.test.js` | El backend de Publicadores corriendo sobre un Apps Script simulado: cuántas veces abre y lee la planilla, que la caché del servidor funcione y se borre al editar, y las acciones de Organizar grupos (mover, quitar del grupo, agregar, eliminar). |
-| `tests/estres.test.js` | **Pruebas de estrés**: miles de publicadores, años de informes, 50 cargas simultáneas con fallas, y dónde la respuesta deja de entrar en la caché de Google (100 KB). |
+| `tests/informes-cache.test.js` | La caché compartida de Informes de predicación (`informes-cache.js`): una consulta sirve para todas las pantallas, pedidos simultáneos y entre pestañas, errores. |
+| `tests/estres.test.js` | **Pruebas de estrés**: miles de publicadores, años de informes, 50 cargas simultáneas con fallas, y que las respuestas grandes entren comprimidas (o partidas) en la caché de Google. |
 
 ## Los simuladores
 
@@ -40,23 +41,16 @@ Necesita Node 18 o más nuevo.
   cargan los scripts del navegador bajo Node, con un `window` y un
   `localStorage` falsos.
 
-## Tests marcados "HOY:"
+## Tests automáticos en GitHub
 
-Algunos tests fijan un comportamiento actual que **gasta consultas de más**.
-Pasan, pero cada uno tiene su mejora propuesta en [MEJORAS.md](MEJORAS.md).
-Cuando se implemente la mejora, el test va a fallar: actualizar el número
-esperado y sacarle el "HOY:".
+`.github/workflows/tests.yml` corre `npm test` en cada push y en cada pull
+request. El resultado aparece en la pestaña **Actions** del repositorio y al
+lado de cada commit.
 
-| Test | Mejora |
-|---|---|
-| 3 cargas simultáneas hacen 6 consultas | M3 |
-| con localStorage lleno no hay caché | (aceptable) |
-| publicadoresDetalle abre la planilla 2 veces | M5 |
-| un doPost que falla también borra la caché | M6 |
-| agregarPublicador acepta un duplicado con otra mayúscula | M8 |
-| ?action=cache no entra en 100 KB | M1 |
-| arriba de ~220 publicadores no hay caché del servidor | M2 |
-| publicadoresDetalle lee toda la pestaña Respuestas | M4 |
+Los tests que antes estaban marcados "HOY:" (comportamientos que gastaban
+consultas de más) se actualizaron cuando se hicieron las mejoras de
+[MEJORAS.md](MEJORAS.md). Queda uno: con localStorage lleno o bloqueado no
+hay caché en el navegador, y es aceptable.
 
 ## Agregar un test
 

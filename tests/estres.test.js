@@ -107,17 +107,19 @@ test("estrés: la caché del navegador con 3.000 publicadores entra holgada en l
   assert.ok(bytes < 2.5 * 1024 * 1024, "menos de la mitad del límite típico de localStorage");
 });
 
-test("estrés: 50 cargas simultáneas con Google fallando la primera vez: como mucho 2 intentos por carga", async () => {
+test("estrés: 50 cargas simultáneas con Google fallando la primera vez: comparten un solo pedido", async () => {
   const app = loadPublicadoresApp();
   const cfg = configurar(global.window);
   const google = instalarGoogleFalso({
     publicadores: [{ Grupo: "1", Nombre: "Ana" }],
     cache: { roster: [], rows: [] },
-    fallar: (accion, n) => n <= 50, // las primeras 50 de cada acción fallan
+    demoraMs: 5,
+    fallar: (accion, n) => n === 1, // la primera consulta de cada acción falla
   });
   const resultados = await Promise.allSettled(Array.from({ length: 50 }, () => app.cargarDatosPublicadores(cfg, { forzar: true })));
   assert.ok(resultados.every(r => r.status === "fulfilled"), "todas se recuperan con el reintento");
-  assert.equal(google.de("publicadoresDetalle"), 100, "50 fallidas + 50 reintentos, nunca más");
+  assert.equal(google.de("publicadoresDetalle"), 2, "1 fallida + 1 reintento, para las 50");
+  assert.equal(google.de("cache"), 2);
 });
 
 // =====================================================================
@@ -145,50 +147,60 @@ function bytesRespuestaDetalle(n) {
   return Buffer.byteLength(JSON.stringify(leerRespuesta(gas.doGet({ parameter: { action: "publicadoresDetalle" } })).publicadores), "utf8");
 }
 
-test("estrés: con cuántos publicadores la respuesta deja de entrar en la caché de Google (100 KB)", (t) => {
+test("estrés: sin comprimir, la respuesta de Publicadores no entraría en 100 KB desde ~220 publicadores", (t) => {
   const porPersona = (bytesRespuestaDetalle(200) - bytesRespuestaDetalle(100)) / 100;
   const umbral = Math.floor(LIMITE_CACHE_BYTES / porPersona);
-  t.diagnostic(`~${porPersona.toFixed(0)} bytes por publicador -> la caché del servidor deja de funcionar desde ~${umbral} publicadores`);
-  assert.ok(umbral > 150, "hoy (unos 150 publicadores) tiene que entrar con margen");
+  t.diagnostic(`~${porPersona.toFixed(0)} bytes por publicador -> sin comprimir el límite sería ~${umbral} publicadores`);
+  assert.ok(umbral > 150);
 });
 
-test("estrés: por encima del límite, cada pedido vuelve a leer la planilla entera", () => {
+test("estrés: con 800 publicadores la respuesta se guarda comprimida y los pedidos siguientes no leen la planilla", (t) => {
   const entorno = crearEntorno(planillaPublicadores(800, 100));
   const gas = cargarScript(GAS_PUBLICADORES, entorno, ["doGet"]);
   for (let i = 0; i < 5; i++) gas.doGet({ parameter: { action: "publicadoresDetalle" } });
-  assert.equal(entorno.contadores.cachePutsRechazados, 5, "Google rechaza guardar la respuesta las 5 veces");
-  assert.equal(entorno.contadores.aperturas, 10, "5 pedidos x 2 aperturas: no hay ahorro");
+  const partes = entorno.globals.CacheService.getScriptCache().get("publicadoresDetalle_n");
+  t.diagnostic(`800 publicadores -> ${partes} parte(s) en caché`);
+  assert.equal(entorno.contadores.cachePutsRechazados, 0);
+  assert.equal(entorno.contadores.aperturas, 1, "5 pedidos, una sola lectura");
 });
 
-test("estrés: armar publicadoresDetalle lee TODA la pestaña Respuestas (crece con cada informe)", (t) => {
+test("estrés: con 5 años de informes, armar publicadoresDetalle lee lo mismo que con 1 año", (t) => {
   const celdas = (filas) => {
     const entorno = crearEntorno(planillaPublicadores(150, filas));
     const gas = cargarScript(GAS_PUBLICADORES, entorno, ["doGet"]);
-    const { ms } = medir(() => gas.doGet({ parameter: { action: "publicadoresDetalle" } }));
-    return { celdas: entorno.contadores.celdasLeidas, ms };
+    gas.doGet({ parameter: { action: "publicadoresDetalle" } });
+    return entorno.contadores.celdasLeidas;
   };
   const unAnio = celdas(150 * 12);
   const cincoAnios = celdas(150 * 60);
-  t.diagnostic(`1 año de informes: ${unAnio.celdas} celdas leídas; 5 años: ${cincoAnios.celdas} celdas (${cincoAnios.ms.toFixed(0)} ms simulados)`);
-  assert.ok(cincoAnios.celdas > 4 * unAnio.celdas, "la lectura crece lineal con el historial (ver docs/MEJORAS.md)");
+  t.diagnostic(`1 año de informes: ${unAnio} celdas leídas; 5 años: ${cincoAnios} celdas`);
+  assert.ok(cincoAnios <= unAnio * 1.2, "ya no crece con el historial");
 });
 
 // =====================================================================
 // 3) Backend de Informes de predicación (?action=cache)
 // =====================================================================
 
-function filaCache(grupo, nombre, pk) {
-  return [grupo, nombre, Math.floor(pk / 12), "enero", pk % 12, pk, "Publicador", 10, "SI", "", "", "", ""];
+function filaCache(grupo, nombre, pk, comentario) {
+  return [grupo, nombre, Math.floor(pk / 12), "enero", pk % 12, pk, "Publicador", 10, "SI", "", "", "", comentario || ""];
 }
 
-function entornoInformes(personas, meses) {
+// Texto que casi no se puede comprimir (para forzar varias partes).
+function ruido(n) {
+  let x = "";
+  while (x.length < n) x += Math.random().toString(36).slice(2);
+  return x.slice(0, n);
+}
+
+function entornoInformes(personas, meses, opciones) {
+  opciones = opciones || {};
   const cache = [["Grupo", "Nombre", "Año", "Mes", "MesIndex", "PeriodKey", "Situacion", "Horas", "Participo", "Cursos", "Auxiliar", "Credito", "Comentario"]];
   const padron = [["Grupo", "Nombre", "Estado"]];
   const ultimo = 2026 * 12 + 10;
   for (let i = 1; i <= personas; i++) {
     const nombre = "Nombre Apellido " + i;
     padron.push([(i % 8) + 1, nombre, "Publicador"]);
-    for (let k = 0; k < meses; k++) cache.push(filaCache((i % 8) + 1, nombre, ultimo - k));
+    for (let k = 0; k < meses; k++) cache.push(filaCache((i % 8) + 1, nombre, ultimo - k, opciones.comentarios ? ruido(opciones.comentarios) : ""));
   }
   const entorno = crearEntorno(
     { [ID_PLANILLA]: { ["Publicadores#" + GID_PADRON]: padron, Cache: cache, Respuestas: [["Fecha"]] } },
@@ -210,20 +222,58 @@ test("informes ?action=cache: con pocos datos, el segundo pedido no lee la plani
   assert.equal(entorno.contadores.cachePutsRechazados, 0);
 });
 
-test("estrés: con cuántos meses de historial ?action=cache deja de entrar en la caché de Google", (t) => {
-  const bytes = (meses) => Buffer.byteLength(pedirTexto(150, meses), "utf8");
-  function pedirTexto(personas, meses) { return entornoInformes(personas, meses).pedir().getContent(); }
+test("estrés: ?action=cache sin comprimir no entraría en 100 KB ni con 4 meses", (t) => {
+  const bytes = (meses) => Buffer.byteLength(entornoInformes(150, meses).pedir().getContent(), "utf8");
   const porFila = (bytes(4) - bytes(2)) / (150 * 2);
   const filasQueEntran = Math.floor(LIMITE_CACHE_BYTES / porFila);
-  t.diagnostic(`~${porFila.toFixed(0)} bytes por informe -> entran ~${filasQueEntran} filas = ~${(filasQueEntran / 150).toFixed(1)} meses de 150 publicadores`);
-  assert.ok(filasQueEntran / 150 < 6,
-    "HOY: con 150 publicadores ni siquiera 6 meses entran en 100 KB -> la caché de 10 minutos de ?action=cache no se usa nunca (ver docs/MEJORAS.md)");
+  t.diagnostic(`~${porFila.toFixed(0)} bytes por informe -> sin comprimir entrarían ~${filasQueEntran} filas = ~${(filasQueEntran / 150).toFixed(1)} meses de 150 publicadores`);
+  assert.ok(filasQueEntran / 150 < 6, "por eso se guarda comprimida (y partida si hace falta)");
 });
 
-test("estrés: HOY con 150 publicadores x 24 meses, cada ?action=cache relee la pestaña Cache entera", (t) => {
-  const { entorno, pedir } = entornoInformes(150, 24);
-  for (let i = 0; i < 5; i++) pedir();
-  t.diagnostic(`5 pedidos: ${entorno.contadores.celdasLeidas} celdas leídas, ${entorno.contadores.cachePutsRechazados} guardados rechazados por CacheService`);
-  assert.equal(entorno.contadores.cachePutsRechazados, 5);
-  assert.ok(entorno.contadores.celdasLeidas >= 5 * 150 * 24 * 13);
+for (const meses of [24, 60]) {
+  test(`estrés: con 150 publicadores x ${meses} meses, ?action=cache se guarda comprimida y el segundo pedido no lee la planilla`, (t) => {
+    const { entorno, pedir } = entornoInformes(150, meses);
+    const primero = pedir().getContent();
+    const celdasPrimero = entorno.contadores.celdasLeidas;
+    entorno.reiniciarContadores();
+    for (let i = 0; i < 5; i++) {
+      assert.equal(pedir().getContent(), primero, "devuelve exactamente lo mismo");
+    }
+    const partes = Number(entorno.globals.CacheService.getScriptCache().get("respuesta_action_cache_n"));
+    t.diagnostic(`${(Buffer.byteLength(primero) / 1024).toFixed(0)} KB sin comprimir -> ${partes} parte(s) en caché; primer pedido ${celdasPrimero} celdas, 5 siguientes ${entorno.contadores.celdasLeidas}`);
+    assert.equal(entorno.contadores.cachePutsRechazados, 0);
+    assert.equal(entorno.contadores.lecturas, 0, "los 5 pedidos salen de la caché");
+  });
+}
+
+test("estrés: una respuesta que no se puede comprimir se guarda partida en varias claves de menos de 100 KB", (t) => {
+  const { entorno, pedir } = entornoInformes(150, 24, { comentarios: 60 });
+  const primero = pedir().getContent();
+  const cache = entorno.globals.CacheService.getScriptCache();
+  const partes = Number(cache.get("respuesta_action_cache_n"));
+  t.diagnostic(`${(Buffer.byteLength(primero) / 1024).toFixed(0)} KB con comentarios aleatorios -> ${partes} partes`);
+  assert.ok(partes > 1);
+  for (let i = 0; i < partes; i++) assert.ok(cache.get("respuesta_action_cache_" + i).length <= 100 * 1024);
+  entorno.reiniciarContadores();
+  assert.equal(pedir().getContent(), primero, "se rearma igual");
+  assert.equal(entorno.contadores.lecturas, 0);
+});
+
+test("?action=cache: si vence una de las partes, se rearma desde la planilla (no devuelve datos rotos)", () => {
+  const { entorno, pedir } = entornoInformes(150, 24, { comentarios: 60 });
+  const primero = pedir().getContent();
+  entorno.globals.CacheService.getScriptCache().remove("respuesta_action_cache_1");
+  entorno.reiniciarContadores();
+  assert.equal(pedir().getContent(), primero);
+  assert.ok(entorno.contadores.lecturas > 0);
+});
+
+test("?action=cache: recalcular invalida la respuesta guardada", () => {
+  const { entorno, pedir } = entornoInformes(20, 6);
+  pedir();
+  assert.ok(entorno.globals.CacheService.getScriptCache().get("respuesta_action_cache_n"));
+  entorno.globals.CacheService.getScriptCache().removeAll(["respuesta_action_cache_n"]); // como invalidarRespuestaCache_
+  entorno.reiniciarContadores();
+  pedir();
+  assert.ok(entorno.contadores.lecturas > 0);
 });

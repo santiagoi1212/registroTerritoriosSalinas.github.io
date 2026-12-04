@@ -16,6 +16,7 @@
 <script src="../app-config.js"></script>
 <script src="../app-auth.js"></script>
 <script src="./estado-actividad.js"></script>
+<script src="./informes-cache.js"></script>
 <style>
   :root{
     --bg:#0b1220; --card:#111a2e; --card-2:#0f1728; --border:#22304a;
@@ -109,7 +110,6 @@
 (function () {
   'use strict';
   var API_URL = (window.APP_CONFIG && window.APP_CONFIG.INFORMES_PREDICACION_API_URL) || '';
-  var CACHE_KEY = 'salinas_inactivos_v1';
   var MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
   var MESES_LARGOS = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
   var datos = null, grupoSel = 'todos';
@@ -130,24 +130,10 @@
       })
     };
   }
-  function leerCache() { try { return JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch (e) { return null; } }
-  function guardarCache(d) { try { localStorage.setItem(CACHE_KEY, JSON.stringify(d)); } catch (e) {} }
-
-  async function traer() {
-    var ultimoError;
-    for (var i = 0; i < 3; i++) {
-      try {
-        var res = await fetch(API_URL + (API_URL.indexOf('?') >= 0 ? '&' : '?') + 'action=cache&_=' + Date.now(), { cache: 'no-store' });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        var json = await res.json();
-        if (json.error) throw new Error(json.error);
-        return reducir(json);
-      } catch (e) {
-        ultimoError = e;
-        await new Promise(function (r) { setTimeout(r, 1200); });
-      }
-    }
-    throw ultimoError;
+  // ?action=cache sale de la caché compartida (informes-cache.js): si otra
+  // pantalla ya lo pidió hace menos de 5 minutos, no se vuelve a consultar.
+  function traer(alActualizar) {
+    return window.InformesCache.obtener(API_URL, { alActualizar: alActualizar }).then(reducir);
   }
 
   function tiraMeses(e) {
@@ -252,11 +238,8 @@
       document.getElementById('salida').innerHTML = '<div class="estado-carga">Falta configurar INFORMES_PREDICACION_API_URL en app-config.js.</div>';
       return;
     }
-    var guardado = leerCache();
-    if (guardado && guardado.roster) { datos = guardado; pintar(); }
     try {
-      datos = await traer();
-      guardarCache(datos);
+      datos = await traer(function (nuevos) { datos = reducir(nuevos); pintar(); });
       pintar();
     } catch (err) {
       console.error(err);

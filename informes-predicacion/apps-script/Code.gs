@@ -188,11 +188,57 @@ function doGet(e) {
 // carga) se guarda ya armada 10 minutos: armarla lee la pestaña "Cache" y el
 // padrón completos y tardaba 3-4s. recomputeCache() e importHistoricalSummary()
 // la invalidan al terminar; un cambio en el padrón se ve en <= 10 minutos.
+//
+// CacheService acepta como mucho 100 KB por clave y esta respuesta trae todo
+// el historial (~215 bytes por informe: con 150 publicadores, unos 3 meses
+// ya pasan el límite). Por eso se guarda comprimida con gzip y, si aun así
+// no entra, partida en varias claves (ver guardarEnCacheGrande_).
 var CACHE_KEY_RESPUESTA = 'respuesta_action_cache';
 var CACHE_SEGUNDOS_RESPUESTA = 600;
 
 function invalidarRespuestaCache_() {
-  try { CacheService.getScriptCache().remove(CACHE_KEY_RESPUESTA); } catch (e) {}
+  try { borrarCacheGrande_(CacheService.getScriptCache(), CACHE_KEY_RESPUESTA); } catch (e) {}
+}
+
+// --- Valores grandes en CacheService (comprimidos y partidos) ---
+// Se guarda: <clave>_n = cantidad de partes, <clave>_0.._(n-1) = el texto
+// comprimido (gzip) en base64, en pedazos de menos de 100 KB.
+var CACHE_PARTE_CARACTERES = 90 * 1024;
+var CACHE_MAX_PARTES = 40;
+
+function guardarEnCacheGrande_(cache, clave, texto, segundos) {
+  var gz = Utilities.gzip(Utilities.newBlob(texto, 'application/json'));
+  var b64 = Utilities.base64Encode(gz.getBytes());
+  var n = Math.max(1, Math.ceil(b64.length / CACHE_PARTE_CARACTERES));
+  if (n > CACHE_MAX_PARTES) return false; // enorme: no vale la pena cachearlo
+  var valores = {};
+  for (var i = 0; i < n; i++) valores[clave + '_' + i] = b64.substr(i * CACHE_PARTE_CARACTERES, CACHE_PARTE_CARACTERES);
+  cache.putAll(valores, segundos);
+  // La cantidad de partes va al final: si algo falla a mitad de camino, no
+  // queda una entrada "completa" a medias.
+  cache.put(clave + '_n', String(n), segundos);
+  return true;
+}
+
+function leerDeCacheGrande_(cache, clave) {
+  var n = Number(cache.get(clave + '_n'));
+  if (!n) return null;
+  var claves = [];
+  for (var i = 0; i < n; i++) claves.push(clave + '_' + i);
+  var partes = cache.getAll(claves);
+  var b64 = '';
+  for (var j = 0; j < n; j++) {
+    if (partes[claves[j]] == null) return null; // venció una parte: se rearma
+    b64 += partes[claves[j]];
+  }
+  var gz = Utilities.newBlob(Utilities.base64Decode(b64), 'application/x-gzip');
+  return Utilities.ungzip(gz).getDataAsString();
+}
+
+function borrarCacheGrande_(cache, clave) {
+  var claves = [clave, clave + '_n'];
+  for (var i = 0; i < CACHE_MAX_PARTES; i++) claves.push(clave + '_' + i);
+  cache.removeAll(claves);
 }
 
 // "Firma" de la pestaña "Respuestas": cantidad de filas + fecha de la
@@ -230,15 +276,16 @@ function recalcularSiHayInformesNuevos_() {
 function handleCacheRequest_() {
   recalcularSiHayInformesNuevos_();
   var cache = CacheService.getScriptCache();
-  var guardado = cache.get(CACHE_KEY_RESPUESTA);
+  var guardado = null;
+  try { guardado = leerDeCacheGrande_(cache, CACHE_KEY_RESPUESTA); } catch (e) { /* caché dañada: se rearma */ }
   if (guardado) {
     return ContentService.createTextOutput(guardado).setMimeType(ContentService.MimeType.JSON);
   }
   var salida = armarRespuestaCache_();
   try {
     var texto = salida.getContent();
-    if (!JSON.parse(texto).error) cache.put(CACHE_KEY_RESPUESTA, texto, CACHE_SEGUNDOS_RESPUESTA);
-  } catch (e) { /* >100KB o error: se sirve igual, sin cachear */ }
+    if (!JSON.parse(texto).error) guardarEnCacheGrande_(cache, CACHE_KEY_RESPUESTA, texto, CACHE_SEGUNDOS_RESPUESTA);
+  } catch (e) { /* error al guardar: se sirve igual, sin cachear */ }
   return salida;
 }
 

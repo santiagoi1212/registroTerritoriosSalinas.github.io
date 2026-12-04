@@ -13,6 +13,7 @@
 <script src="../app-config.js"></script>
 <script src="../app-auth.js"></script>
 <script src="./estado-actividad.js"></script>
+<script src="./informes-cache.js"></script>
 <style>
   /* Tema del portal (mismos tokens que publicadores.html) aplicado tanto al
      marco de la página (fuera de #pub-app: auth-bar, locked/forbidden) como
@@ -580,7 +581,9 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
     throw lastErr;
   }
 
-  function fetchCache() { return fetchJson(actionUrl("cache")); }
+  // Sale de la caché compartida con Publicadores, Inactivos y Por grupo
+  // (informes-cache.js): forzar = botón "Actualizar datos" o después de recalcular.
+  function fetchCache(forzar) { return window.InformesCache.obtener(API_URL, { forzar: !!forzar }); }
   function fetchRecompute() {
     if (!RECOMPUTE_TOKEN) {
       return Promise.reject(new Error("Falta configurar PUBLICADORES_RECOMPUTE_TOKEN (tiene que ser igual a RECOMPUTE_TOKEN en las Propiedades del script de Code.gs)"));
@@ -662,36 +665,14 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
   // ---------------------------------------------------------------------
   // Participó ese mes solo si el informe dice "Sí", o si está en blanco
   // pero tiene horas (> 0). Sin informe, "No" o "—" sin horas = no participó.
-  function participoEnMes(row) {
-    if (!row) return false;
-    if (row.participo === true) return true;
-    if (row.participo === false) return false;
-    return typeof row.horas === "number" && row.horas > 0;
-  }
+  // La regla vive en un solo lugar: estado-actividad.js (la misma que usan
+  // Publicadores, Inactivos y Por grupo). loadAll() guarda en STATE.estados
+  // el estado de cada persona del padrón (incluidos los inactivos).
+  var participoEnMes = window.EstadoActividad.participoEnMes;
+  var FALTA_INFO = { code: "sin-info", label: "Falta información (menos de 6 meses)" };
 
   function personStatus(name) {
-    var hist = STATE.rowsByName[name] || []; // ordenado asc por periodKey
-    var FALTA_INFO = { code: "sin-info", label: "Falta información (menos de 6 meses)" };
-
-    // Ventana: los últimos 6 períodos CON DATOS DE ALGUIEN. Solo se asigna
-    // estado si tenemos los 6 meses de esa persona, o sea si su primer
-    // informe es de ese mes más viejo o anterior; si no, "Falta información".
-    var window_ = allPeriods().slice(0, 6); // desc
-    if (!hist.length || window_.length < 6 || hist[0].periodKey > window_[5]) return FALTA_INFO;
-    var consecutiveNo = 0, totalNo = 0, streakBroken = false;
-    for (var i = 0; i < window_.length; i++) {
-      var row = STATE.rowsByNamePeriod[name + "|" + window_[i]];
-      var noParticipo = !participoEnMes(row);
-      if (noParticipo) {
-        totalNo++;
-        if (!streakBroken) consecutiveNo++;
-      } else {
-        streakBroken = true;
-      }
-    }
-    if (consecutiveNo >= 6) return { code: "inactivo", label: "Inactivo" };
-    if (consecutiveNo >= 2 || totalNo >= 2) return { code: "irregular", label: "Irregular" };
-    return { code: "activo", label: "Activo" };
+    return (STATE.estados && STATE.estados.get(name)) || FALTA_INFO;
   }
 
   function statusBadgeClass(code) {
@@ -1242,7 +1223,7 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
   // Carga liviana: un solo pedido a ?action=cache (padrón fresco + caché ya
   // calculada). No relee ni matchea las 5 planillas de formulario — eso
   // solo pasa en recomputeNow() / el trigger diario en Code.gs.
-  async function loadAll() {
+  async function loadAll(forzar) {
     if (STATE.loading) return;
     STATE.loading = true;
     var refreshBtn = document.getElementById("pub-refresh");
@@ -1252,12 +1233,13 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
     try {
       setStatus("Cargando datos…");
       try {
-        var data = await fetchCache();
+        var data = await fetchCache(forzar === true);
         // Los inactivos dejan de contarse como publicadores: se sacan del
         // padrón para que no entren en ningún cálculo (ver estado-actividad.js).
         var limpio = window.EstadoActividad.sinInactivos({ roster: data.roster || [], rows: data.rows || [] });
         STATE.roster = limpio.roster;
         STATE.inactivos = limpio.inactivos;
+        STATE.estados = limpio.estadosActividad;
         STATE.rosterStatus = data.rosterStatus || { ok: false, error: "Respuesta vacía" };
         STATE.rows = data.rows || [];
         STATE.sheetStatus = data.sheetStatus || [];
@@ -1266,6 +1248,7 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
       } catch (e) {
         STATE.roster = [];
         STATE.inactivos = [];
+        STATE.estados = new Map();
         STATE.rosterStatus = { ok: false, error: e.message || "No se pudo cargar" };
         STATE.rows = [];
         STATE.sheetStatus = [];
@@ -1304,7 +1287,7 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
     setStatus("Recalculando (releyendo las 5 planillas de formulario)… puede tardar unos segundos");
     try {
       await fetchRecompute();
-      await loadAll();
+      await loadAll(true);
     } catch (e) {
       setStatus("Error al recalcular: " + (e.message || e));
     } finally {
@@ -1322,7 +1305,7 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
     STATE.selectedPeriod = Number(e.target.value);
     renderAll();
   });
-  document.getElementById("pub-refresh").addEventListener("click", loadAll);
+  document.getElementById("pub-refresh").addEventListener("click", function () { loadAll(true); });
   document.getElementById("pub-recompute").addEventListener("click", recomputeNow);
 
   // Delegación: click en cualquier chip de nombre (faltan / sin actividad /

@@ -91,18 +91,66 @@ const CAMPO_POR_ENCABEZADO_DATOS_PERSONALES = {
 const CACHE_KEY_DETALLE = "publicadoresDetalle";
 const CACHE_SEGUNDOS_DETALLE = 3600;
 
-function obtenerPublicadoresDetalleConCache_() {
-  const cache = CacheService.getScriptCache();
-  const guardado = cache.get(CACHE_KEY_DETALLE);
-  if (guardado) return JSON.parse(guardado);
+// CacheService acepta como mucho 100 KB por clave (publicadoresDetalle pesa
+// ~460 bytes por persona: pasaría el límite con ~220 publicadores). Los
+// valores se guardan comprimidos con gzip y, si aun así no entran, partidos
+// en varias claves: <clave>_n = cantidad de partes, <clave>_0.._(n-1).
+const CACHE_PARTE_CARACTERES = 90 * 1024;
+const CACHE_MAX_PARTES = 40;
 
-  const lista = obtenerPublicadoresDetalle_();
-  try {
-    cache.put(CACHE_KEY_DETALLE, JSON.stringify(lista), CACHE_SEGUNDOS_DETALLE);
-  } catch (err) {
-    // más de 100KB (límite de CacheService): se sirve igual, sin cachear
+function guardarEnCacheGrande_(cache, clave, texto, segundos) {
+  const gz = Utilities.gzip(Utilities.newBlob(texto, "application/json"));
+  const b64 = Utilities.base64Encode(gz.getBytes());
+  const n = Math.max(1, Math.ceil(b64.length / CACHE_PARTE_CARACTERES));
+  if (n > CACHE_MAX_PARTES) return false;
+  const valores = {};
+  for (let i = 0; i < n; i++) valores[clave + "_" + i] = b64.substr(i * CACHE_PARTE_CARACTERES, CACHE_PARTE_CARACTERES);
+  cache.putAll(valores, segundos);
+  cache.put(clave + "_n", String(n), segundos); // al final: nunca queda una entrada a medias
+  return true;
+}
+
+function leerDeCacheGrande_(cache, clave) {
+  const n = Number(cache.get(clave + "_n"));
+  if (!n) return null;
+  const claves = [];
+  for (let i = 0; i < n; i++) claves.push(clave + "_" + i);
+  const partes = cache.getAll(claves);
+  let b64 = "";
+  for (let j = 0; j < n; j++) {
+    if (partes[claves[j]] == null) return null; // venció una parte: se rearma
+    b64 += partes[claves[j]];
   }
-  return lista;
+  const gz = Utilities.newBlob(Utilities.base64Decode(b64), "application/x-gzip");
+  return Utilities.ungzip(gz).getDataAsString();
+}
+
+function clavesCacheGrande_(clave) {
+  const claves = [clave, clave + "_n"];
+  for (let i = 0; i < CACHE_MAX_PARTES; i++) claves.push(clave + "_" + i);
+  return claves;
+}
+
+// Lee de la caché o arma el valor con `armar()` y lo guarda.
+function conCacheGrande_(clave, armar) {
+  const cache = CacheService.getScriptCache();
+  try {
+    const guardado = leerDeCacheGrande_(cache, clave);
+    if (guardado) return JSON.parse(guardado);
+  } catch (err) {
+    // caché dañada: se rearma
+  }
+  const valor = armar();
+  try {
+    guardarEnCacheGrande_(cache, clave, JSON.stringify(valor), CACHE_SEGUNDOS_DETALLE);
+  } catch (err) {
+    // no se pudo guardar: se sirve igual, sin cachear
+  }
+  return valor;
+}
+
+function obtenerPublicadoresDetalleConCache_() {
+  return conCacheGrande_(CACHE_KEY_DETALLE, obtenerPublicadoresDetalle_);
 }
 
 // Misma idea para ?action=datosPersonales (el rellenado automático de
@@ -117,26 +165,38 @@ const CACHE_KEY_DATOS_PERSONALES = "datosPersonalesTodos";
 const CACHE_KEY_PUBLICADORES_SIMPLE = "publicadoresSimple";
 
 function obtenerPublicadoresConCache_() {
-  const cache = CacheService.getScriptCache();
-  const guardado = cache.get(CACHE_KEY_PUBLICADORES_SIMPLE);
-  if (guardado) return JSON.parse(guardado);
-  const lista = obtenerPublicadores();
-  try { cache.put(CACHE_KEY_PUBLICADORES_SIMPLE, JSON.stringify(lista), CACHE_SEGUNDOS_DETALLE); } catch (err) {}
-  return lista;
+  return conCacheGrande_(CACHE_KEY_PUBLICADORES_SIMPLE, obtenerPublicadores);
 }
 
 function invalidarCacheDetalle_() {
   try {
-    CacheService.getScriptCache().removeAll([CACHE_KEY_DETALLE, CACHE_KEY_DATOS_PERSONALES, CACHE_KEY_PUBLICADORES_SIMPLE]);
+    CacheService.getScriptCache().removeAll([].concat(
+      clavesCacheGrande_(CACHE_KEY_DETALLE),
+      clavesCacheGrande_(CACHE_KEY_DATOS_PERSONALES),
+      clavesCacheGrande_(CACHE_KEY_PUBLICADORES_SIMPLE)
+    ));
   } catch (err) {}
 }
 
+// ¿La respuesta de doPost dice que se escribió algo? ({ok:true} de las
+// acciones JSON o {status:"ok"} del informe mensual.)
+function respuestaExitosa_(salida) {
+  try {
+    const r = JSON.parse(salida.getContent());
+    return r.ok === true || r.status === "ok";
+  } catch (err) {
+    return true; // ante la duda, se invalida
+  }
+}
+
 function doPost(e) {
-  // Cualquier escritura puede cambiar lo que devuelve publicadoresDetalle.
+  // Una escritura puede cambiar lo que devuelve publicadoresDetalle.
   // Se invalida DESPUÉS de escribir: si fuera antes, una lectura que cayera
-  // en el medio volvería a cachear los datos viejos.
+  // en el medio volvería a cachear los datos viejos. Si la acción falló
+  // (nombre que no existe, acción desconocida, etc.) no se escribió nada y
+  // la caché sigue siendo válida.
   const salida = doPostDespachar_(e);
-  invalidarCacheDetalle_();
+  if (respuestaExitosa_(salida)) invalidarCacheDetalle_();
   return salida;
 }
 
@@ -230,8 +290,17 @@ function normalizarNombre_(s) {
 // Estadísticas (Precursor Regular/Auxiliar/Especial/Publicador, tal como la
 // persona lo reportó ese mes) y (b) como respaldo del grupo para alguien
 // que todavía no tiene fila en "publicadores".
-function obtenerUltimosInformesPorPersona_() {
-  const libro = SpreadsheetApp.openById(ID_PLANILLA_PUBLICADORES);
+// Antes se leía la pestaña entera (crece ~150 filas por mes, para siempre).
+// Ahora se lee desde el final en bloques y se corta en cuanto aparecieron
+// todas las personas de `clavesBuscadas` (las de la pestaña Publicadores),
+// o al llegar a MAX_FILAS_RESPUESTAS. Quien no informó en todo ese tramo
+// (unos 2 años) queda sin "situación del último informe", que solo se usa
+// en el gráfico de categorías de Estadísticas.
+const BLOQUE_FILAS_RESPUESTAS = 500;
+const MAX_FILAS_RESPUESTAS = 4000;
+
+function obtenerUltimosInformesPorPersona_(libro, clavesBuscadas) {
+  libro = libro || SpreadsheetApp.openById(ID_PLANILLA_PUBLICADORES);
   const hoja = libro.getSheetByName(NOMBRE_HOJA_RESPUESTAS);
   const resultado = new Map();
   if (!hoja) return resultado;
@@ -240,7 +309,18 @@ function obtenerUltimosInformesPorPersona_() {
 
   // Columnas fijas (ver obtenerHojaRespuestas()): A Fecha envío, B Grupo,
   // C Nombre, D Mes, E Año, F Participó, G Situación, H Cursos, I Horas, J Comentarios.
-  const filas = hoja.getRange(2, 1, lastRow - 1, 10).getValues();
+  const primeraFila = Math.max(2, lastRow - MAX_FILAS_RESPUESTAS + 1);
+  let hasta = lastRow;
+  while (hasta >= primeraFila) {
+    const desde = Math.max(primeraFila, hasta - BLOQUE_FILAS_RESPUESTAS + 1);
+    agregarUltimosInformes_(resultado, hoja.getRange(desde, 1, hasta - desde + 1, 10).getValues());
+    hasta = desde - 1;
+    if (clavesBuscadas && clavesBuscadas.size && [...clavesBuscadas].every(c => resultado.has(c))) break;
+  }
+  return resultado;
+}
+
+function agregarUltimosInformes_(resultado, filas) {
   filas.forEach((fila) => {
     const nombre = String(fila[2] || "").trim();
     if (!nombre) return;
@@ -258,7 +338,6 @@ function obtenerUltimosInformesPorPersona_() {
       situacion: String(fila[6] || "").trim(),
     });
   });
-  return resultado;
 }
 
 // Combina la pestaña "publicadores" (DPA, Uso de Datos, Datos Personales,
@@ -271,7 +350,9 @@ function obtenerUltimosInformesPorPersona_() {
 // Especial/Publicador) que esa persona reportó en su informe más reciente
 // — se usa en el gráfico de categorías de Estadísticas en vez de "Estado".
 function obtenerPublicadoresDetalle_() {
-  const sheet = getPublicadoresSheet_();
+  // Una sola apertura de la planilla para las dos pestañas.
+  const libro = SpreadsheetApp.openById(ID_PLANILLA_PUBLICADORES);
+  const sheet = getPublicadoresSheet_(libro);
   const cols = getHeaderMap_(sheet);
   const lastRow = sheet.getLastRow();
 
@@ -294,7 +375,7 @@ function obtenerPublicadoresDetalle_() {
     });
   }
 
-  const ultimosInformes = obtenerUltimosInformesPorPersona_();
+  const ultimosInformes = obtenerUltimosInformesPorPersona_(libro, new Set(porNombrePublicadores.keys()));
   const resultado = [];
   porNombrePublicadores.forEach((filaPub, clave) => {
     const ultimoInforme = ultimosInformes.get(clave);
@@ -504,8 +585,8 @@ function doPostDocumentos_(e) {
   return respuesta(result);
 }
 
-function getPublicadoresSheet_() {
-  const libro = SpreadsheetApp.openById(ID_PLANILLA_PUBLICADORES);
+function getPublicadoresSheet_(libro) {
+  libro = libro || SpreadsheetApp.openById(ID_PLANILLA_PUBLICADORES);
   const hoja = libro.getSheetByName(NOMBRE_HOJA_PUBLICADORES);
   if (!hoja) throw new Error('No se encontró la pestaña "' + NOMBRE_HOJA_PUBLICADORES + '"');
   return hoja;
@@ -519,12 +600,20 @@ function getHeaderMap_(sheet) {
   return map;
 }
 
+// Busca primero el nombre exacto; si no está, el mismo nombre sin
+// distinguir mayúsculas, tildes ni espacios de más ("ana  gómez" = "Ana Gomez").
 function findRowByNombre_(sheet, colNombre, nombre) {
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return -1;
   const values = sheet.getRange(2, colNombre, lastRow - 1, 1).getValues();
+  const exacto = String(nombre).trim();
   for (let i = 0; i < values.length; i++) {
-    if (String(values[i][0]).trim() === String(nombre).trim()) return i + 2;
+    if (String(values[i][0]).trim() === exacto) return i + 2;
+  }
+  const clave = normalizarNombre_(nombre);
+  if (!clave) return -1;
+  for (let i = 0; i < values.length; i++) {
+    if (normalizarNombre_(values[i][0]) === clave) return i + 2;
   }
   return -1;
 }
@@ -709,17 +798,7 @@ function obtenerDatosPersonalesDePersona_(nombre) {
 }
 
 function obtenerTodosLosDatosPersonalesConCache_() {
-  const cache = CacheService.getScriptCache();
-  const guardado = cache.get(CACHE_KEY_DATOS_PERSONALES);
-  if (guardado) return JSON.parse(guardado);
-
-  const todos = leerTodosLosDatosPersonales_();
-  try {
-    cache.put(CACHE_KEY_DATOS_PERSONALES, JSON.stringify(todos), CACHE_SEGUNDOS_DETALLE);
-  } catch (err) {
-    // más de 100KB (límite de CacheService): se sirve igual, sin cachear
-  }
-  return todos;
+  return conCacheGrande_(CACHE_KEY_DATOS_PERSONALES, leerTodosLosDatosPersonales_);
 }
 
 // Toda la pestaña "DatosPersonales" en UNA lectura -> {nombre: {campo: valor}}.
@@ -816,7 +895,9 @@ function renombrarPublicador(data) {
   const row = findRowByNombre_(sheet, cols["Nombre"], nombre);
   if (row === -1) return { ok: false, error: 'No se encontró a "' + nombre + '" en la planilla' };
 
-  if (nombre.trim() !== nuevoNombre && findRowByNombre_(sheet, cols["Nombre"], nuevoNombre) !== -1) {
+  // (Si encuentra la misma fila es solo una corrección de mayúsculas/tildes.)
+  const filaNuevoNombre = findRowByNombre_(sheet, cols["Nombre"], nuevoNombre);
+  if (nombre.trim() !== nuevoNombre && filaNuevoNombre !== -1 && filaNuevoNombre !== row) {
     return { ok: false, error: 'Ya existe alguien llamado "' + nuevoNombre + '" en la planilla' };
   }
 
@@ -956,4 +1037,41 @@ function diagnosticoVelocidad() {
   t = Date.now();
   obtenerPublicadoresDetalle_();
   Logger.log("obtenerPublicadoresDetalle_ completo: " + (Date.now() - t) + " ms");
+}
+
+// ===================================================================
+// Respaldo semanal de la planilla (no lo usa la web app).
+//
+// Un "Eliminar" por error borra la fila entera; con esto queda una copia
+// completa de la planilla por semana en la carpeta de Publicadores, dentro
+// de la subcarpeta "Respaldos" (se guardan las últimas RESPALDOS_A_GUARDAR;
+// las más viejas van a la papelera de Drive).
+//
+// Activarlo UNA vez: en el editor elegir "crearActivadorRespaldoSemanal" en
+// el desplegable > Ejecutar (pide permiso para Drive). Para probarlo al
+// momento, ejecutar "respaldarPlanilla".
+// ===================================================================
+const SUBCARPETA_RESPALDOS = "Respaldos";
+const RESPALDOS_A_GUARDAR = 8;
+
+function respaldarPlanilla() {
+  const carpeta = getOrCreateSubfolder_(DriveApp.getFolderById(CARPETA_PUBLICADORES_ID), SUBCARPETA_RESPALDOS);
+  const fecha = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+  DriveApp.getFileById(ID_PLANILLA_PUBLICADORES).makeCopy("Respaldo Publicadores " + fecha, carpeta);
+
+  const copias = [];
+  const it = carpeta.getFiles();
+  while (it.hasNext()) {
+    const f = it.next();
+    if (f.getName().indexOf("Respaldo Publicadores ") === 0) copias.push(f);
+  }
+  copias.sort((a, b) => b.getDateCreated().getTime() - a.getDateCreated().getTime());
+  copias.slice(RESPALDOS_A_GUARDAR).forEach(f => f.setTrashed(true));
+}
+
+function crearActivadorRespaldoSemanal() {
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === "respaldarPlanilla")
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger("respaldarPlanilla").timeBased().everyWeeks(1).onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(4).create();
 }

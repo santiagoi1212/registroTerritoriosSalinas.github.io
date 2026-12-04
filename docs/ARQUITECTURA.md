@@ -59,15 +59,17 @@ Los roles se controlan **en el navegador** (`app-auth.js` y el menú de
 - `publicadores.html`: las vistas Ver estado, Organizar grupos, Estadísticas y
   Usuarios, y la ficha de cada persona.
 - `informes-predicacion/estado-actividad.js`: la regla Activo / Irregular /
-  Inactivo (ver abajo).
+  Inactivo (ver abajo). Es la única copia: la usan todas las pantallas.
+- `informes-predicacion/informes-cache.js`: caché compartida en el navegador
+  de `?action=cache` (ver abajo).
 - `google-apps-script-*.js` y `*/apps-script/Code.gs`: código de los backends.
   **No se publican solos**: hay que copiarlos al editor de Apps Script y crear
   una versión nueva de la implementación.
 
 ## Estado de actividad
 
-La regla está en `informes-predicacion/estado-actividad.js` y repetida en
-`app-publicadores.js` y en `informes-predicacion/index.html`:
+La regla está en `informes-predicacion/estado-actividad.js`, y la usan
+Publicadores, Estadísticas, Informes, Por grupo e Inactivos:
 
 - Se miran los **últimos 6 meses** en los que alguien informó.
 - Un mes cuenta como "no participó" si no informó, si informó "No", o si dejó
@@ -91,29 +93,29 @@ por script. Por eso hay cachés en dos lugares.
 | Qué | Dónde | Dura | Comportamiento |
 |---|---|---|---|
 | Publicadores + actividad | `app-publicadores.js` | 5 min | Dentro de los 5 min no consulta. Vencida: muestra lo guardado y refresca de fondo. Las ediciones actualizan la caché sin volver a consultar. |
+| Informes de predicación (`?action=cache`) | `informes-predicacion/informes-cache.js` | 5 min | Una sola copia para Publicadores, Estadísticas, Informes, Por grupo e Inactivos. Misma regla de vencimiento. |
 | Lista para el formulario de informes | `informes/script.js` | 30 min | |
 | Registros de traslado | `transporte.html` | 2 min | |
-| Inactivos e irregulares | `informes-predicacion/inactivos.html` | sin vencimiento | Muestra lo guardado, pero **siempre** vuelve a consultar. |
-| Por grupo | `informes-predicacion/grupo.html` | sin vencimiento | Igual que el anterior. |
+
+Las dos primeras tampoco piden lo mismo dos veces a la vez: un pedido en
+curso se comparte dentro de la página, y entre pestañas o iframes (el Inicio
+carga Estadísticas en un iframe) se anota en localStorage para que la otra
+espere el resultado.
 
 ### En el servidor (CacheService de Apps Script)
 
 | Respuesta | Dura | Se borra |
 |---|---|---|
-| Publicadores `?action=publicadoresDetalle` y `?action=publicadores` | 1 hora | con cualquier `doPost` (cualquier cambio desde el sitio) |
-| Datos personales | 1 hora | con cualquier `doPost` |
+| Publicadores `?action=publicadoresDetalle` y `?action=publicadores` | 1 hora | con cada `doPost` que cambió algo (no con los que fallan) |
+| Datos personales | 1 hora | igual que la anterior |
 | Informes `?action=cache` | 10 min | al recalcular |
 
-**Límite importante:** CacheService no guarda valores de más de **100 KB**.
-Si la respuesta es más grande, no se guarda y **cada pedido vuelve a leer la
-planilla entera**. Los tests de estrés miden dónde está ese límite (ver
-[TESTS.md](TESTS.md)):
-
-- Publicadores: unos 460 bytes por persona, así que la caché deja de servir a
-  partir de unos **220 publicadores**.
-- Informes `?action=cache`: unos 215 bytes por informe, así que con 150
-  publicadores entran **unos 3 meses** de historial. Con el historial real
-  esta caché probablemente **no se está usando nunca**.
+CacheService no guarda valores de más de **100 KB** por clave. Sin
+comprimir, Publicadores pasaría ese límite con unos 220 publicadores, e
+Informes con apenas 3 meses de historial. Por eso las respuestas se guardan
+**comprimidas con gzip** y, si aun así no entran, **partidas** en varias
+claves (`guardarEnCacheGrande_` en los dos scripts). Los tests de estrés lo
+comprueban con 5 años de historial (ver [TESTS.md](TESTS.md)).
 
 ### Cuántas consultas hace cada pantalla
 
@@ -121,8 +123,7 @@ planilla entera**. Los tests de estrés miden dónde está ese límite (ver
 |---|---|
 | Inicio (admin/capitán) | 2 (Estadísticas: Publicadores + Informes), 0 si la caché tiene menos de 5 min |
 | Publicadores / Organizar grupos / Estadísticas | igual que el Inicio; comparten la caché |
-| Inactivos e irregulares | 1 (`?action=cache`), siempre |
-| Por grupo | 1 (`?action=cache`), siempre |
+| Inactivos e irregulares / Por grupo / Informes | 0 si alguna pantalla pidió los informes hace menos de 5 min; si no, 1 (`?action=cache`) |
 | Cada edición (mover, quitar, agregar, eliminar, subir documento) | 1 `doPost`, y borra la caché del servidor |
 | Cada sección abierta | 1 registro de acceso (como mucho 1 por minuto por sección) |
 
@@ -134,4 +135,5 @@ planilla entera**. Los tests de estrés miden dónde está ese límite (ver
    `Code.gs`): copiar el archivo al editor de Apps Script, guardar, y en
    *Implementar → Gestionar implementaciones → editar → Nueva versión*. La URL
    no cambia.
-3. Correr los tests antes: `npm test` (ver [TESTS.md](TESTS.md)).
+3. Correr los tests antes: `npm test` (ver [TESTS.md](TESTS.md)). GitHub
+   también los corre solo en cada push.

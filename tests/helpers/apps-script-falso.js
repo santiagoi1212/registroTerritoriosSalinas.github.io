@@ -9,6 +9,7 @@
 "use strict";
 
 const fs = require("node:fs");
+const zlib = require("node:zlib");
 
 const LIMITE_CACHE_BYTES = 100 * 1024;
 
@@ -94,6 +95,11 @@ function crearCacheService(contadores, ahora) {
   };
   const cache = {
     get: (k) => vigente(k),
+    getAll(ks) {
+      const out = {};
+      ks.forEach(k => { const v = vigente(k); if (v != null) out[k] = v; });
+      return out;
+    },
     put(k, v, seg) {
       if (Buffer.byteLength(String(v), "utf8") > LIMITE_CACHE_BYTES) {
         contadores.cachePutsRechazados++;
@@ -101,10 +107,17 @@ function crearCacheService(contadores, ahora) {
       }
       store.set(k, { valor: String(v), vence: ahora() + (seg || 600) * 1000 });
     },
+    putAll(valores, seg) {
+      Object.keys(valores).forEach(k => cache.put(k, valores[k], seg));
+    },
     remove: (k) => store.delete(k),
     removeAll: (ks) => ks.forEach(k => store.delete(k)),
   };
   return { getScriptCache: () => cache, _store: store };
+}
+
+function crearBlob(bytes, tipo) {
+  return { _bytes: bytes, getBytes: () => bytes, getDataAsString: () => bytes.toString("utf8"), getContentType: () => tipo };
 }
 
 function crearEntorno(planillasPorId, opciones) {
@@ -141,6 +154,11 @@ function crearEntorno(planillasPorId, opciones) {
       },
     },
     Utilities: {
+      newBlob: (datos, tipo) => crearBlob(Buffer.isBuffer(datos) || Array.isArray(datos) ? Buffer.from(datos) : Buffer.from(String(datos), "utf8"), tipo),
+      gzip: (blob) => crearBlob(zlib.gzipSync(blob._bytes), "application/x-gzip"),
+      ungzip: (blob) => crearBlob(zlib.gunzipSync(blob._bytes), "application/octet-stream"),
+      base64Encode: (bytes) => Buffer.from(bytes).toString("base64"),
+      base64Decode: (texto) => Buffer.from(String(texto), "base64"),
       formatDate: (d) => {
         const p = (n) => String(n).padStart(2, "0");
         return p(d.getDate()) + "/" + p(d.getMonth() + 1) + "/" + d.getFullYear();

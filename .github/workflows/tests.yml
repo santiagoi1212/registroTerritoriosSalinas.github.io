@@ -1,0 +1,18 @@
+# Corre los tests (npm test) en cada push y en cada pull request.
+# Sin dependencias: usa el runner de tests que trae Node.
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm test

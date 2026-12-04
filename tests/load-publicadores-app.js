@@ -8,6 +8,7 @@
 // ver app-publicadores.test.js.
 "use strict";
 
+const fs = require("node:fs");
 const path = require("node:path");
 
 function crearLocalStorageEnMemoria() {
@@ -37,12 +38,25 @@ function crearWindowFalso() {
   };
 }
 
-function loadPublicadoresApp() {
+// Scripts que en la página se cargan ANTES de app-publicadores.js: la regla
+// de actividad y (opcional) la caché compartida de Informes de predicación.
+function cargarEnWindow(relativo, window) {
+  const archivo = path.join(__dirname, "..", relativo);
+  new Function("window", fs.readFileSync(archivo, "utf8") + "\n//# sourceURL=" + archivo)(window);
+}
+
+// opciones.localStorage: reusar uno (para simular dos pestañas/iframes del
+//   mismo sitio, que comparten localStorage).
+// opciones.informesCache: true carga también informes-cache.js.
+function loadPublicadoresApp(opciones) {
+  opciones = opciones || {};
   // Siempre uno nuevo (no reusar entre tests): así los listeners de
   // "storage" que registra suscribirseACambiosDeCache en un test no quedan
   // pegados y no interfieren con el siguiente.
   global.window = crearWindowFalso();
-  global.localStorage = crearLocalStorageEnMemoria();
+  global.localStorage = opciones.localStorage || crearLocalStorageEnMemoria();
+  cargarEnWindow("informes-predicacion/estado-actividad.js", global.window);
+  if (opciones.informesCache) cargarEnWindow("informes-predicacion/informes-cache.js", global.window);
 
   // Vuelve a ejecutar el archivo cada vez (en vez de servir del cache de
   // require) para que cada test empiece con los Sets/estado interno del
@@ -54,4 +68,4 @@ function loadPublicadoresApp() {
   return global.window.PublicadoresApp;
 }
 
-module.exports = { loadPublicadoresApp };
+module.exports = { loadPublicadoresApp, crearLocalStorageEnMemoria };

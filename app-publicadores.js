@@ -177,55 +177,14 @@
   }
 
   // ==========================
-  // Estado de actividad (Activo / Irregular / Inactivo), tomado del mismo
-  // cálculo que ya usa el widget "Informes de predicación"
-  // (informes-predicacion/index.html, función personStatus): mira los
-  // últimos 6 períodos con datos de alguien y cuenta cuántos meses esa
-  // persona no participó. Acá se replica el mismo algoritmo sobre la
-  // "Cache" que expone ese mismo backend (?action=cache), para no
-  // duplicar/tocar ese widget.
+  // Estado de actividad (Activo / Irregular / Inactivo). La regla está en
+  // UN solo lugar: informes-predicacion/estado-actividad.js
+  // (window.EstadoActividad), que también usan Inactivos e irregulares, Por
+  // grupo e Informes de predicación. Los datos salen de ?action=cache del
+  // Apps Script de Informes, a través de la caché compartida
+  // informes-predicacion/informes-cache.js (window.InformesCache) si la
+  // página la cargó; si no, se piden directo.
   // ==========================
-  function participoEnMes(fila) {
-    if (!fila) return false;
-    if (fila.participo === true) return true;
-    if (fila.participo === false) return false;
-    return typeof fila.horas === "number" && fila.horas > 0;
-  }
-
-  function calcularEstadoActividad(historial, periodos, filasPorNombrePeriodo, claveNombre) {
-    // Mismo criterio que informes-predicacion/index.html: los últimos 6
-    // meses con datos; cuenta como "no participó" no informar, "No", o "—"
-    // sin horas. Si todavía no tenemos esos 6 meses de la persona (su primer
-    // informe es posterior al mes más viejo de la ventana) no hay estado.
-    const ventana = periodos.slice(0, 6);
-    if (!historial.length || ventana.length < 6 || historial[0].periodKey > ventana[5]) {
-      return { code: "sin-info", label: "Falta información (menos de 6 meses)" };
-    }
-
-    let consecutivosNo = 0, totalNo = 0, rachaCortada = false;
-    ventana.forEach(p => {
-      const fila = filasPorNombrePeriodo.get(claveNombre + "|" + p);
-      const noParticipo = !participoEnMes(fila);
-      if (noParticipo) {
-        totalNo++;
-        if (!rachaCortada) consecutivosNo++;
-      } else {
-        rachaCortada = true;
-      }
-    });
-
-    if (consecutivosNo >= 6) return { code: "inactivo", label: "Inactivo" };
-    if (consecutivosNo >= 2 || totalNo >= 2) {
-      // 5 seguidos sin participar: si el mes siguiente tampoco participa,
-      // llega a 6 y pasa a Inactivo.
-      const proximoInactivo = consecutivosNo === 5;
-      return {
-        code: "irregular", label: "Irregular", seguidos: consecutivosNo, proximoInactivo,
-        mesSiguiente: proximoInactivo ? ventana[0] + 1 : null
-      };
-    }
-    return { code: "activo", label: "Activo" };
-  }
 
   // periodKey = año * 12 + mes (0-11), como en informes-predicacion.
   const MESES_LARGOS = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
@@ -233,40 +192,36 @@
     return periodKey == null ? "" : MESES_LARGOS[periodKey % 12] + " " + Math.floor(periodKey / 12);
   }
 
-  // Devuelve un Map nombre-normalizado -> {code,label} para todos los
-  // nombres presentes en la caché de informes-predicacion. Si no se puede
-  // cargar (URL sin configurar, sin red, etc.) devuelve un Map vacío — el
-  // llamador simplemente no muestra el ícono, sin romper nada.
-  async function cargarEstadoActividad(apiUrl) {
+  async function traerInformes_(apiUrl, forzar) {
+    if (window.InformesCache) return window.InformesCache.obtener(apiUrl, { forzar });
+    const separador = apiUrl.includes("?") ? "&" : "?";
+    return conReintento_(async () => {
+      const res = await fetch(apiUrl + separador + "action=cache&t=" + Date.now(), { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return res.json();
+    });
+  }
+
+  // Map nombre-normalizado -> estado de EstadoActividad.calcular. Se agrupa
+  // por nombre normalizado (sin tildes/mayúsculas) para cruzar con la
+  // planilla de Publicadores aunque el nombre esté escrito distinto.
+  function estadosPorNombre_(filas) {
+    const filasNorm = filas.map(r => Object.assign({}, r, { nombre: normalizeName(r.nombre) }));
+    const nombres = [...new Set(filasNorm.map(r => r.nombre))].map(nombre => ({ nombre }));
+    return window.EstadoActividad.calcular(nombres, filasNorm);
+  }
+
+  // Devuelve un Map nombre-normalizado -> estado para todos los nombres
+  // presentes en la caché de informes. Si no se puede cargar (URL sin
+  // configurar, sin red, etc.) devuelve un Map vacío — el llamador
+  // simplemente no muestra el ícono, sin romper nada.
+  // opciones.forzar: no usar lo guardado (botón "Refrescar").
+  async function cargarEstadoActividad(apiUrl, opciones) {
     if (!apiUrl) return new Map();
     try {
-      const separador = apiUrl.includes("?") ? "&" : "?";
-      const data = await conReintento_(async () => {
-        const res = await fetch(apiUrl + separador + "action=cache&t=" + Date.now(), { cache: "no-store" });
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        return res.json();
-      });
-      const filas = Array.isArray(data.rows) ? data.rows : [];
-
-      const porNombre = new Map();
-      const porNombrePeriodo = new Map();
-      filas.forEach(r => {
-        const clave = normalizeName(r.nombre);
-        if (!porNombre.has(clave)) porNombre.set(clave, []);
-        porNombre.get(clave).push(r);
-        porNombrePeriodo.set(clave + "|" + r.periodKey, r);
-      });
-      porNombre.forEach(lista => lista.sort((a, b) => a.periodKey - b.periodKey));
-
-      const periodosSet = new Set();
-      filas.forEach(r => { if (r.periodKey != null) periodosSet.add(r.periodKey); });
-      const periodos = [...periodosSet].sort((a, b) => b - a);
-
-      const estados = new Map();
-      porNombre.forEach((historial, clave) => {
-        estados.set(clave, calcularEstadoActividad(historial, periodos, porNombrePeriodo, clave));
-      });
-      return estados;
+      if (!window.EstadoActividad) throw new Error("Falta cargar informes-predicacion/estado-actividad.js");
+      const data = await traerInformes_(apiUrl, !!(opciones && opciones.forzar));
+      return estadosPorNombre_(Array.isArray(data.rows) ? data.rows : []);
     } catch (err) {
       console.warn("No se pudo cargar el estado de actividad (Informes de predicación):", err);
       return new Map();
@@ -404,19 +359,62 @@
         return { personas: cache.personas, desdeCache: true };
       }
       if (cache && typeof opciones.alActualizar === "function") {
-        cargarDesdeRed_(cfg)
+        cargarCompartido_(cfg)
           .then(opciones.alActualizar)
           .catch(err => console.warn("No se pudo refrescar Publicadores (se sigue con lo guardado):", err));
         return { personas: cache.personas, desdeCache: true, vencida: true };
       }
     }
-    return { personas: await cargarDesdeRed_(cfg), desdeCache: false };
+    return { personas: await cargarCompartido_(cfg, !!opciones.forzar), desdeCache: false };
   }
 
-  async function cargarDesdeRed_(cfg) {
+  // No pedir dos veces lo mismo a la vez. Dentro de la página se comparte la
+  // promesa en curso. Entre pestañas/iframes (al loguearse, el Inicio carga
+  // Estadísticas en un iframe y a veces se abre otra sección enseguida) se
+  // anota en localStorage desde cuándo se está cargando; el otro espera a
+  // que aparezca la caché nueva en vez de salir a pedirla también. Si la
+  // otra carga falla o tarda más de ESPERA_OTRA_MS, se pide igual.
+  const CLAVE_CARGANDO = CACHE_KEY + "_cargando";
+  const ESPERA_OTRA_MS = 25 * 1000;
+  let cargaEnCurso_ = null;
+
+  function cargarCompartido_(cfg, forzar) {
+    if (cargaEnCurso_) return cargaEnCurso_;
+    cargaEnCurso_ = (async () => {
+      const marca = leerMarcaCarga_();
+      if (marca && Date.now() - marca < ESPERA_OTRA_MS) {
+        const deOtra = await esperarOtraCarga_(marca);
+        if (deOtra) return deOtra;
+      }
+      const mia = String(Date.now());
+      try { localStorage.setItem(CLAVE_CARGANDO, mia); } catch (err) {}
+      try {
+        return await cargarDesdeRed_(cfg, forzar);
+      } finally {
+        try { if (localStorage.getItem(CLAVE_CARGANDO) === mia) localStorage.removeItem(CLAVE_CARGANDO); } catch (err) {}
+      }
+    })();
+    return cargaEnCurso_.finally(() => { cargaEnCurso_ = null; });
+  }
+
+  function leerMarcaCarga_() {
+    try { return Number(localStorage.getItem(CLAVE_CARGANDO)) || 0; } catch (err) { return 0; }
+  }
+
+  async function esperarOtraCarga_(desde) {
+    while (Date.now() - desde < ESPERA_OTRA_MS) {
+      const cache = leerCache_();
+      if (cache && cache.timestamp >= desde) return cache.personas;
+      if (!leerMarcaCarga_()) return null; // la otra terminó sin guardar (falló o vino degradada)
+      await esperar_(250);
+    }
+    return null;
+  }
+
+  async function cargarDesdeRed_(cfg, forzar) {
     const [personas, estadoActividad] = await Promise.all([
       cargarPublicadores(),
-      cargarEstadoActividad(cfg.INFORMES_PREDICACION_API_URL)
+      cargarEstadoActividad(cfg.INFORMES_PREDICACION_API_URL, { forzar })
     ]);
     personas.forEach(p => {
       p.actividad = estadoActividad.get(normalizeName(p.nombre)) || null;

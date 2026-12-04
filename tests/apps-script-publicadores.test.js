@@ -62,10 +62,37 @@ test("publicadoresDetalle: la primera lectura abre la planilla; las siguientes s
   assert.equal(entorno.contadores.lecturas, 0);
 });
 
-test("HOY: armar publicadoresDetalle abre la planilla 2 veces (Publicadores y Respuestas por separado)", () => {
+test("armar publicadoresDetalle abre la planilla una sola vez (Publicadores y Respuestas juntas)", () => {
   const { entorno, get } = preparar();
   get("publicadoresDetalle");
-  assert.equal(entorno.contadores.aperturas, 2, "si se reusa el mismo libro, esto baja a 1 (ver docs/MEJORAS.md)");
+  assert.equal(entorno.contadores.aperturas, 1);
+});
+
+test("Respuestas se lee desde el final y se corta cuando aparecieron todos", () => {
+  // 3 publicadores; 2.000 informes donde los últimos 300 ya los incluyen a los 3.
+  const { entorno, get } = preparar({ respuestas: respuestas(2000, 3) });
+  const r = get("publicadoresDetalle");
+  assert.equal(r.publicadores.filter(p => p.SituacionInforme === "Publicador").length, 3);
+  assert.ok(entorno.contadores.celdasLeidas < 2000 * 10 / 2, `leyó ${entorno.contadores.celdasLeidas} celdas`);
+});
+
+test("Respuestas: gana el informe más reciente aunque esté en otro bloque", () => {
+  const filas = respuestas(1200, 3);
+  // El informe más nuevo de Persona Numero 1 dice Precursor Regular.
+  filas.push([new Date(2030, 0, 1), "1", "Persona Numero 1", "enero", "2030", "Si", "Precursor Regular", "", "", "", ""]);
+  // Y un informe viejo con otra fecha más antigua al final (importado) no lo pisa.
+  filas.push([new Date(2020, 0, 1), "1", "Persona Numero 1", "enero", "2020", "Si", "Publicador", "", "", "", ""]);
+  const { get } = preparar({ respuestas: filas });
+  const r = get("publicadoresDetalle");
+  assert.equal(r.publicadores.find(p => p.Nombre === "Persona Numero 1").SituacionInforme, "Precursor Regular");
+});
+
+test("Respuestas: quien no informó en las últimas 4.000 filas queda sin situación (no se lee todo el historial)", () => {
+  const filas = respuestas(1, 1); // un informe viejo de Persona Numero 1
+  for (let i = 0; i < 4100; i++) filas.push([new Date(2027, 0, 1), "1", "Otra Persona " + i, "enero", "2027", "Si", "Publicador", "", "", "", ""]);
+  const { get } = preparar({ respuestas: filas });
+  const r = get("publicadoresDetalle");
+  assert.equal(r.publicadores.find(p => p.Nombre === "Persona Numero 1").SituacionInforme, "");
 });
 
 test("la caché del servidor vence a la hora", () => {
@@ -90,13 +117,26 @@ test("cualquier cambio desde el sitio (doPost) borra la caché: la próxima lect
   assert.equal(r.publicadores.find(p => p.Nombre === "Persona Numero 1").Grupo, "5");
 });
 
-test("HOY: también un doPost que falla (acción desconocida) borra la caché", () => {
+test("un doPost que falla (acción desconocida, nombre inexistente) NO borra la caché", () => {
   const { entorno, get, post } = preparar();
   get("publicadoresDetalle");
   assert.equal(post({ action: "algoQueNoExiste" }).ok, false);
+  assert.equal(post({ action: "cambiarGrupo", nombre: "Nadie", grupo: "1" }).ok, false);
   entorno.reiniciarContadores();
   get("publicadoresDetalle");
-  assert.ok(entorno.contadores.aperturas > 0, "se podría invalidar solo si la acción escribió algo");
+  assert.equal(entorno.contadores.aperturas, 0);
+});
+
+test("enviar un informe mensual (FormData) sí borra la caché", () => {
+  const { entorno, gas, get } = preparar();
+  get("publicadoresDetalle");
+  const salida = gas.doPost({ postData: { type: "application/x-www-form-urlencoded", contents: "" },
+    parameter: { grupo: "1", nombre: "Persona Numero 1", mes: "diciembre", anio: "2026", participo: "Si", situacion: "Precursor Regular" } });
+  assert.equal(JSON.parse(salida.getContent()).status, "ok");
+  entorno.reiniciarContadores();
+  const r = get("publicadoresDetalle");
+  assert.ok(entorno.contadores.aperturas > 0);
+  assert.equal(r.publicadores.find(p => p.Nombre === "Persona Numero 1").SituacionInforme, "Precursor Regular");
 });
 
 test("?action=publicadores (lista simple del formulario de informes) también usa caché", () => {
@@ -148,10 +188,26 @@ test("agregarPublicador: rechaza el mismo nombre exacto", () => {
   assert.match(post({ action: "agregarPublicador", nombre: "Persona Numero 1", grupo: "1" }).error, /Ya existe/);
 });
 
-test("HOY: agregarPublicador acepta el mismo nombre con otra mayúscula o tilde (duplicado)", () => {
+test("agregarPublicador: rechaza el mismo nombre con otra mayúscula, tilde o espacios", () => {
   const { post } = preparar();
-  assert.equal(post({ action: "agregarPublicador", nombre: "persona numero 1", grupo: "1" }).ok, true,
-    "el sitio ya lo frena en publicadores.html; el servidor podría comparar con normalizarNombre_");
+  assert.match(post({ action: "agregarPublicador", nombre: "persona  númerO 1", grupo: "1" }).error, /Ya existe/);
+});
+
+test("las acciones encuentran a la persona aunque el nombre llegue con otra mayúscula o tilde", () => {
+  const { post, hoja } = preparar();
+  assert.equal(post({ action: "cambiarGrupo", nombre: "persona número 2", grupo: "4" }).ok, true);
+  assert.equal(hoja()._datos[2][0], "4");
+});
+
+test("renombrar: corregir solo mayúsculas o tildes del mismo nombre está permitido", () => {
+  const { post, hoja } = preparar();
+  assert.equal(post({ action: "renombrarPublicador", nombre: "Persona Numero 3", nuevoNombre: "Persona Número 3" }).ok, true);
+  assert.equal(hoja()._datos[3][1], "Persona Número 3");
+});
+
+test("renombrar: no deja usar el nombre de otra persona", () => {
+  const { post } = preparar();
+  assert.match(post({ action: "renombrarPublicador", nombre: "Persona Numero 3", nuevoNombre: "persona numero 1" }).error, /Ya existe/);
 });
 
 test("eliminarPublicador: borra solo esa fila", () => {
