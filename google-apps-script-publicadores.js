@@ -16,6 +16,11 @@
 // implementaciones > editar > Nueva versión), copiá la URL en
 // PUBLICADORES_API_URL de app-config.js. Va a ser LA MISMA URL que ya usás
 // para el envío de informes (SCRIPT_URL en informes/script.js).
+//
+// SESIÓN: este script exige el token firmado del login (ver
+// verificarSesion_ más abajo). Antes de desplegar, cargar en Configuración
+// del proyecto > Propiedades del script la propiedad TOKEN_SECRET con el
+// MISMO valor que en el proyecto del login (google-apps-script-auth.js).
 
 const NOMBRE_HOJA_RESPUESTAS = "Respuestas";
 
@@ -178,6 +183,119 @@ function invalidarCacheDetalle_() {
   } catch (err) {}
 }
 
+// ===================================================================
+// Sesión: token firmado que emite el login (google-apps-script-auth.js)
+//
+// La URL de este script es pública (está en app-config.js del repo), así
+// que cada pedido que escribe algo o devuelve datos personales tiene que
+// traer el `apiToken` que el backend de login le dio a la persona al
+// iniciar sesión. Formato: base64(JSON {u, r, exp}) + "." + base64(HMAC-SHA256).
+// Se verifica con el MISMO secreto que usa el login: Configuración del
+// proyecto > Propiedades del script > TOKEN_SECRET (igual en los dos).
+// ===================================================================
+const ROLES_EDICION = ["admin", "capitan"];
+const ROLES_SOLO_ADMIN = ["admin"];
+const CUALQUIER_ROL = null; // cualquier usuario logueado
+
+// Rol mínimo por acción de doPost (JSON). Una acción que no está acá se
+// rechaza (rol "admin" por las dudas) antes de llegar al switch.
+const ROLES_POR_ACCION = {
+  guardarDatosPersonales: CUALQUIER_ROL,          // datos-personales.html
+  subirDocumento: ROLES_EDICION,                  // publicadores.html (modal)
+  borrarDocumento: ROLES_EDICION,
+  actualizarDatosPersonalesAdmin: ROLES_EDICION,
+  cambiarGrupo: ROLES_EDICION,                    // Organizar grupos
+  renombrarPublicador: ROLES_EDICION,
+  cambiarEstado: ROLES_EDICION,
+  cambiarUsoDatos: ROLES_EDICION,
+  agregarPublicador: ROLES_EDICION,
+  eliminarPublicador: ROLES_SOLO_ADMIN,
+  importarRespuestas: ROLES_SOLO_ADMIN,           // "Cerrar mes" en informes-predicacion/grupo.html
+  eliminarRespuestasDePersona: ROLES_SOLO_ADMIN,
+};
+
+// El formulario de informes (informes/index.html) se usa SIN iniciar sesión
+// ("Ingresá acá, sin iniciar sesión" en el portal). Mientras sea así, el
+// envío de informes (FormData) y ?action=publicadores (la lista de nombres
+// de ese formulario) quedan abiertos. Para exigir sesión también ahí,
+// poner esto en true (el formulario ya manda el token si hay sesión).
+const INFORME_REQUIERE_SESION = false;
+
+function firmaHmac_(texto, secreto) {
+  return Utilities.base64Encode(Utilities.computeHmacSha256Signature(texto, secreto, Utilities.Charset.UTF_8));
+}
+
+function igualesSinFiltrarTiempo_(a, b) {
+  a = String(a || "");
+  b = String(b || "");
+  if (a.length !== b.length) return false;
+  let res = 0;
+  for (let i = 0; i < a.length; i++) res |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return res === 0;
+}
+
+// roles: array de roles aceptados, o null = cualquier usuario logueado.
+// Devuelve { ok: true, usuario, rol } o { ok: false, codigo, error }.
+function verificarSesion_(token, roles) {
+  const secreto = PropertiesService.getScriptProperties().getProperty("TOKEN_SECRET");
+  if (!secreto) return { ok: false, codigo: "sin_secreto", error: "Falta configurar TOKEN_SECRET en las Propiedades del script de Publicadores." };
+  if (!token) return { ok: false, codigo: "sin_sesion", error: "Falta la sesión: cerrá sesión y volvé a entrar al portal." };
+
+  const partes = String(token).split(".");
+  if (partes.length !== 2 || !partes[0] || !partes[1] ||
+      !igualesSinFiltrarTiempo_(firmaHmac_(partes[0], secreto), partes[1])) {
+    return { ok: false, codigo: "token_invalido", error: "Sesión inválida: volvé a iniciar sesión." };
+  }
+
+  let datos;
+  try {
+    datos = JSON.parse(Utilities.newBlob(Utilities.base64Decode(partes[0])).getDataAsString("UTF-8"));
+  } catch (err) {
+    return { ok: false, codigo: "token_invalido", error: "Sesión inválida: volvé a iniciar sesión." };
+  }
+  if (!datos || typeof datos.exp !== "number" || datos.exp <= Date.now()) {
+    return { ok: false, codigo: "sesion_vencida", error: "Tu sesión venció: volvé a iniciar sesión." };
+  }
+
+  const rol = String(datos.r || "").trim().toLowerCase();
+  if (roles && roles.indexOf(rol) === -1) {
+    return { ok: false, codigo: "sin_permiso", error: "Tu usuario no tiene permiso para esta acción." };
+  }
+  return { ok: true, usuario: String(datos.u || ""), rol: rol };
+}
+
+// Lee el token y la acción de un doPost, sea JSON (publicadores.html etc.)
+// o FormData (informe mensual), sin ejecutar nada.
+function leerPedidoPost_(e) {
+  if (e && e.postData && (e.postData.type === "application/json" || e.postData.type === "text/plain")) {
+    try {
+      const data = JSON.parse(e.postData.contents);
+      return { tipo: "json", accion: String(data.action || ""), token: data.token };
+    } catch (err) {
+      // no era JSON: lo trata el flujo de informes (FormData)
+    }
+  }
+  const p = (e && e.parameter) || {};
+  return { tipo: "informe", accion: "", token: p.token };
+}
+
+function autorizarPost_(e) {
+  const pedido = leerPedidoPost_(e);
+  if (pedido.tipo === "informe") {
+    return INFORME_REQUIERE_SESION ? verificarSesion_(pedido.token, CUALQUIER_ROL) : { ok: true };
+  }
+  const roles = Object.prototype.hasOwnProperty.call(ROLES_POR_ACCION, pedido.accion)
+    ? ROLES_POR_ACCION[pedido.accion]
+    : ROLES_SOLO_ADMIN;
+  return verificarSesion_(pedido.token, roles);
+}
+
+function respuestaRechazo_(auth) {
+  // ok/error para los fetch JSON del sitio; status/message para el
+  // formulario de informes y los doGet.
+  return respuesta({ ok: false, status: "error", codigo: auth.codigo, error: auth.error, message: auth.error });
+}
+
 // ¿La respuesta de doPost dice que se escribió algo? ({ok:true} de las
 // acciones JSON o {status:"ok"} del informe mensual.)
 function respuestaExitosa_(salida) {
@@ -190,6 +308,11 @@ function respuestaExitosa_(salida) {
 }
 
 function doPost(e) {
+  const auth = autorizarPost_(e);
+  // Rechazado: no se toca la planilla NI la caché (si no, cualquiera con la
+  // URL podría obligar a releer la planilla entera en cada pedido).
+  if (!auth.ok) return respuestaRechazo_(auth);
+
   // Una escritura puede cambiar lo que devuelve publicadoresDetalle.
   // Se invalida DESPUÉS de escribir: si fuera antes, una lectura que cayera
   // en el medio volvería a cachear los datos viejos. Si la acción falló
@@ -250,12 +373,24 @@ function doPostInforme_(e) {
 function doGet(e) {
   try {
     if (e.parameter.action === "publicadores") {
+      // Solo grupo y nombre: la usa el formulario de informes, que hoy es
+      // sin login (ver INFORME_REQUIERE_SESION).
+      if (INFORME_REQUIERE_SESION) {
+        const auth = verificarSesion_(e.parameter.token, CUALQUIER_ROL);
+        if (!auth.ok) return respuestaRechazo_(auth);
+      }
       return respuesta({ status: "ok", publicadores: obtenerPublicadoresConCache_() });
     }
     if (e.parameter.action === "publicadoresDetalle") {
+      // Trae Estado, Notas y los links de Drive a los DPA: solo logueados.
+      const auth = verificarSesion_(e.parameter.token, CUALQUIER_ROL);
+      if (!auth.ok) return respuestaRechazo_(auth);
       return respuesta({ status: "ok", publicadores: obtenerPublicadoresDetalleConCache_() });
     }
     if (e.parameter.action === "datosPersonales") {
+      // Datos de salud, dirección y teléfonos: solo logueados.
+      const auth = verificarSesion_(e.parameter.token, CUALQUIER_ROL);
+      if (!auth.ok) return respuestaRechazo_(auth);
       const r = obtenerDatosPersonalesDePersona_(e.parameter.nombre);
       return respuesta({ status: r.ok ? "ok" : "error", datos: r.datos, message: r.error });
     }

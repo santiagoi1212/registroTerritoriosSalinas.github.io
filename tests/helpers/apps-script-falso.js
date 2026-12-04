@@ -10,12 +10,18 @@
 
 const fs = require("node:fs");
 const zlib = require("node:zlib");
+const crypto = require("node:crypto");
 
 const LIMITE_CACHE_BYTES = 100 * 1024;
 
 function crearContadores() {
   return { aperturas: 0, lecturas: 0, celdasLeidas: 0, escrituras: 0, cachePutsRechazados: 0 };
 }
+
+// Apps Script maneja los bytes como Byte[] de Java: enteros con signo
+// (-128..127). Se reproduce igual para no ocultar errores de conversión.
+const aBytesConSigno = (buf) => Array.from(buf, b => (b > 127 ? b - 256 : b));
+const aBuffer = (x) => (typeof x === "string" ? Buffer.from(x, "utf8") : Buffer.from(Array.from(x, b => b & 0xff)));
 
 // --- Hojas y planillas en memoria ---
 function crearHoja(nombre, filas, contadores, sheetId) {
@@ -116,8 +122,9 @@ function crearCacheService(contadores, ahora) {
   return { getScriptCache: () => cache, _store: store };
 }
 
+// Blob: guarda un Buffer; getBytes() devuelve Byte[] con signo, como Apps Script.
 function crearBlob(bytes, tipo) {
-  return { _bytes: bytes, getBytes: () => bytes, getDataAsString: () => bytes.toString("utf8"), getContentType: () => tipo };
+  return { _bytes: bytes, getBytes: () => aBytesConSigno(bytes), getDataAsString: () => bytes.toString("utf8"), getContentType: () => tipo };
 }
 
 function crearEntorno(planillasPorId, opciones) {
@@ -154,15 +161,24 @@ function crearEntorno(planillasPorId, opciones) {
       },
     },
     Utilities: {
-      newBlob: (datos, tipo) => crearBlob(Buffer.isBuffer(datos) || Array.isArray(datos) ? Buffer.from(datos) : Buffer.from(String(datos), "utf8"), tipo),
+      Charset: { UTF_8: "UTF-8" },
+      computeHmacSha256Signature: (valor, clave) =>
+        aBytesConSigno(crypto.createHmac("sha256", aBuffer(clave)).update(aBuffer(valor)).digest()),
+      newBlob: (datos, tipo) => crearBlob(aBuffer(datos), tipo),
       gzip: (blob) => crearBlob(zlib.gzipSync(blob._bytes), "application/x-gzip"),
       ungzip: (blob) => crearBlob(zlib.gunzipSync(blob._bytes), "application/octet-stream"),
-      base64Encode: (bytes) => Buffer.from(bytes).toString("base64"),
-      base64Decode: (texto) => Buffer.from(String(texto), "base64"),
+      base64Encode: (datos) => aBuffer(datos).toString("base64"),
+      base64Decode: (texto) => aBytesConSigno(Buffer.from(String(texto), "base64")),
       formatDate: (d) => {
         const p = (n) => String(n).padStart(2, "0");
         return p(d.getDate()) + "/" + p(d.getMonth() + 1) + "/" + d.getFullYear();
       },
+    },
+    // Date.now() y new Date() sin argumentos siguen al reloj simulado
+    // (avanzarReloj), así se pueden probar vencimientos (tokens, caché).
+    Date: class FechaSimulada extends Date {
+      constructor(...args) { if (args.length) super(...args); else super(ahora()); }
+      static now() { return ahora(); }
     },
     Session: { getScriptTimeZone: () => "America/Montevideo" },
     Logger: { log: () => {} },

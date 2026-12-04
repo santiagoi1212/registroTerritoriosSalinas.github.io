@@ -459,6 +459,12 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
 <div id="toast-stack"></div>
 
 <script>
+// Cada pedido a PUBLICADORES_API_URL lleva el token firmado del login: el
+// Apps Script de Publicadores rechaza los que no lo traen (ver
+// verificarSesion_ en google-apps-script-publicadores.js).
+function conToken(payload){
+  return Object.assign({}, payload, { token: window.PublicadoresApp.tokenApi() });
+}
 (function(){
   const stack = document.getElementById('toast-stack');
   window.showToast = function(msg, type){
@@ -586,7 +592,7 @@ async function guardarUsoDatos(valor){
       method: 'POST',
       credentials: 'omit',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'cambiarUsoDatos', nombre: persona.nombre, valor })
+      body: JSON.stringify(conToken({ action: 'cambiarUsoDatos', nombre: persona.nombre, valor }))
     });
     const data = await res.json();
     if (!data || !data.ok) throw new Error((data && data.error) || 'Error al guardar el Uso de Datos');
@@ -688,7 +694,7 @@ async function eliminarPublicador(persona){
       method: 'POST',
       credentials: 'omit',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'eliminarPublicador', nombre: persona.nombre })
+      body: JSON.stringify(conToken({ action: 'eliminarPublicador', nombre: persona.nombre }))
     });
     const data = await res.json();
     if (!data || !data.ok) throw new Error((data && data.error) || 'Error al eliminar');
@@ -770,7 +776,7 @@ async function guardarEstado(){
       method: 'POST',
       credentials: 'omit',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'cambiarEstado', nombre: persona.nombre, estados })
+      body: JSON.stringify(conToken({ action: 'cambiarEstado', nombre: persona.nombre, estados }))
     });
     const data = await res.json();
     if (!data || !data.ok) throw new Error((data && data.error) || 'Error al guardar el estado');
@@ -822,7 +828,7 @@ async function cargarDatosPersonalesDetalle(p){
 
   cont.innerHTML = `<div class="cargando-inline"><span class="spinner-sm"></span> Cargando datos personales…</div>`;
   try {
-    const res = await fetch(cfg.PUBLICADORES_API_URL + '?action=datosPersonales&nombre=' + encodeURIComponent(p.nombre) + '&t=' + Date.now(), { cache: 'no-store' });
+    const res = await fetch(cfg.PUBLICADORES_API_URL + '?action=datosPersonales&nombre=' + encodeURIComponent(p.nombre) + '&token=' + encodeURIComponent(window.PublicadoresApp.tokenApi()) + '&t=' + Date.now(), { cache: 'no-store' });
     const data = await res.json();
     if (!data || data.status !== 'ok') throw new Error(data && data.message || 'Error al cargar');
     const datos = data.datos || {};
@@ -867,7 +873,7 @@ async function guardarDatosPersonalesDetalle(p){
       method: 'POST',
       credentials: 'omit',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(conToken(payload))
     });
     const data = await res.json();
     if (!data || !data.ok) throw new Error((data && data.error) || 'Error al guardar');
@@ -951,7 +957,7 @@ async function subirDocumento(tipo, file){
       method: 'POST',
       credentials: 'omit',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'subirDocumento', nombre: persona.nombre, tipo, fileName: file.name, mimeType: file.type, fileBase64 })
+      body: JSON.stringify(conToken({ action: 'subirDocumento', nombre: persona.nombre, tipo, fileName: file.name, mimeType: file.type, fileBase64 }))
     });
     const data = await res.json();
     if (!data || !data.ok) throw new Error((data && data.error) || 'Error al subir el documento');
@@ -987,7 +993,7 @@ async function borrarDocumento(tipo){
       method: 'POST',
       credentials: 'omit',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'borrarDocumento', nombre: persona.nombre, tipo })
+      body: JSON.stringify(conToken({ action: 'borrarDocumento', nombre: persona.nombre, tipo }))
     });
     const data = await res.json();
     if (!data || !data.ok) throw new Error((data && data.error) || 'Error al borrar el documento');
@@ -1065,9 +1071,9 @@ document.getElementById('btnConfirmarAgregar').addEventListener('click', async (
       method: 'POST',
       credentials: 'omit',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(sinGrupo
+      body: JSON.stringify(conToken(sinGrupo
         ? { action: 'agregarPublicador', nombre, sinGrupo: true, sexo }
-        : { action: 'agregarPublicador', nombre, grupo, sexo })
+        : { action: 'agregarPublicador', nombre, grupo, sexo }))
     });
     const data = await res.json();
     if (!data || !data.ok) throw new Error((data && data.error) || 'Error al agregar');
@@ -1597,9 +1603,9 @@ async function moverPersonaDeGrupo(persona, grupoDestino, btn){
       method: 'POST',
       credentials: 'omit',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(grupoDestino
+      body: JSON.stringify(conToken(grupoDestino
         ? { action: 'cambiarGrupo', nombre: persona.nombre, grupo: grupoDestino }
-        : { action: 'cambiarGrupo', nombre: persona.nombre, sinGrupo: true })
+        : { action: 'cambiarGrupo', nombre: persona.nombre, sinGrupo: true }))
     });
     const data = await res.json();
     if (!data || !data.ok) throw new Error((data && data.error) || 'Error al mover de grupo');

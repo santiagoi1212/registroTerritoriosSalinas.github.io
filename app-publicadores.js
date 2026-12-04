@@ -68,9 +68,17 @@
   // para subir documentos, corriendo con los permisos de quien lo desplegó.
   // Evita depender de "Publicar en la web", que algunas cuentas/organizaciones
   // terminan bloqueando (redirige a un login de Google en vez de servir el CSV).
+  // Token firmado del login (AuthApp, app-auth.js) que exige el Apps Script
+  // de Publicadores en cada pedido (salvo el envío de informes). "" si no
+  // hay sesión: el backend responde "Iniciá sesión…".
+  function tokenApi() {
+    const auth = window.AuthApp;
+    return (auth && typeof auth.getApiToken === "function" && auth.getApiToken()) || "";
+  }
+
   async function fetchPublicadoresAPI(apiUrl) {
     return conReintento_(async () => {
-      const res = await fetch(apiUrl + "?action=publicadoresDetalle&t=" + Date.now(), { cache: "no-store" });
+      const res = await fetch(apiUrl + "?action=publicadoresDetalle&token=" + encodeURIComponent(tokenApi()) + "&t=" + Date.now(), { cache: "no-store" });
       if (!res.ok) throw new Error("HTTP " + res.status);
       const data = await res.json();
       if (!data || data.status !== "ok") throw new Error((data && data.message) || "Error al cargar publicadores");
@@ -617,6 +625,7 @@
   }
 
   window.PublicadoresApp = {
+    tokenApi,
     cargarPublicadores,
     renderResumen,
     renderTabla,

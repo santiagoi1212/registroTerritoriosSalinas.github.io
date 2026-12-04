@@ -5,8 +5,10 @@ Ordenadas por prioridad. La columna **Estado** dice cuáles ya están hechas
 
 | # | Mejora | Por qué | Estado |
 |---|---|---|---|
-| S1 | Pedir sesión en el backend de Publicadores | Seguridad: datos personales y borrado accesibles sin login | En curso, en una rama aparte |
-| S2 | Login por POST, no por GET | La contraseña viaja en la URL | Pendiente (después de S1: tocan los mismos archivos) |
+| S1 | Pedir sesión en el backend de Publicadores | Seguridad: datos personales y borrado accesibles sin login | ✅ Hecha (hay que configurar `TOKEN_SECRET` y publicar, ver S1) |
+| S3 | Pedir sesión en Territorios y Traslado | Igual que S1, en los otros backends que escriben | Pendiente |
+| S4 | Un publicador puede leer los datos personales de cualquiera | `?action=datosPersonales` solo pide estar logueado | Pendiente |
+| S2 | Login por POST, no por GET | La contraseña viaja en la URL | Pendiente |
 | M1 | Comprimir o partir la respuesta de `?action=cache` | Su caché del servidor no se usaba nunca | ✅ Hecha |
 | M7 | Una sola caché de `?action=cache` en el navegador | 4 pantallas pedían lo mismo, 2 sin vencimiento | ✅ Hecha |
 | M3 | Compartir el pedido en curso | Pedidos duplicados al loguearse | ✅ Hecha |
@@ -23,45 +25,93 @@ Ordenadas por prioridad. La columna **Estado** dice cuáles ya están hechas
 
 ## Qué hay que hacer para que las mejoras hechas funcionen
 
+0. **Sesión (S1)**: cargar el mismo `TOKEN_SECRET` en las Propiedades del
+   script de **Auth** y de **Publicadores** y publicar los dos juntos (pasos
+   detallados en S1, más abajo). Después todos tienen que volver a iniciar
+   sesión.
 1. **Apps Script de Informes de predicación**: copiar
    `informes-predicacion/apps-script/Code.gs` y publicar una versión nueva
    (M1).
 2. **Apps Script de Publicadores**: copiar `google-apps-script-publicadores.js`
-   y publicar una versión nueva (M2, M4, M5, M6, M8).
+   y publicar una versión nueva (S1, M2, M4, M5, M6, M8). Junto con el de
+   Auth (`google-apps-script-auth.js`), por S1.
 3. **Respaldo semanal (O3)**: en el editor del Apps Script de Publicadores,
    elegir `crearActivadorRespaldoSemanal` → Ejecutar, y aceptar el permiso
    de Drive. Las copias quedan en la carpeta de Publicadores, subcarpeta
    "Respaldos" (se guardan las últimas 8).
-4. **Sitio** (M3, M7, C1, O1): unir la rama a `main` y subirla a GitHub.
+4. **Sitio** (S1, M3, M7, C1, O1): unir la rama a `main` y subirla a GitHub.
 
 ---
 
 ## Seguridad
 
-### S1. El backend de Publicadores no pide sesión
+### S1. El backend de Publicadores pide sesión — **hecho**
 
-`app-config.js` es público, y el Apps Script de Publicadores responde a
-cualquiera que tenga su URL. No verifica que quien pide esté logueado ni su
-rol. Por eso, sin entrar al portal, se puede:
+Antes, el Apps Script de Publicadores respondía a cualquiera que tuviera su
+URL (que está en `app-config.js`, público): sin entrar al portal se podían
+leer datos personales y borrar o mover publicadores.
 
-- leer los **datos personales** de alguien (dirección, salud, contacto
-  familiar) sabiendo su nombre;
-- **borrar, mover o renombrar** publicadores, o cambiar su estado y
-  documentos.
+**Cómo quedó:**
 
-Los roles solo se controlan en el navegador, así que no frenan a quien llame
-a la URL directamente.
+- Al loguearse, el Apps Script de Auth (`firmarTokenApi_` en
+  `google-apps-script-auth.js`) devuelve, además del `token` de siempre (el
+  del registro de accesos), un **`apiToken` firmado**:
+  `base64(JSON {u, r, exp}) + "." + base64(HMAC-SHA256)`, con el secreto
+  `TOKEN_SECRET` de las *Propiedades del script*. Vence a las **12 horas**
+  del login (no se renueva con el uso).
+- `app-auth.js` lo guarda en la cookie de sesión (`a`) y lo expone como
+  `AuthApp.getApiToken()`. Las páginas lo mandan como `token` en el JSON de
+  cada `doPost`, como `&token=` en los GET, y como campo del FormData del
+  informe.
+- El Apps Script de Publicadores (`verificarSesion_`) verifica la firma con
+  el mismo `TOKEN_SECRET` **antes** de tocar la planilla o la caché, y
+  responde `{ ok:false, codigo, error }` con `codigo`: `sin_sesion`,
+  `sesion_vencida`, `token_invalido`, `sin_permiso` o `sin_secreto`.
 
-**Propuesta:** que el Apps Script de Auth entregue al loguearse un token
-firmado (`Utilities.computeHmacSha256Signature`) con usuario, rol y
-vencimiento, usando un secreto guardado en las *Propiedades del script*. El
-mismo secreto va también en las propiedades del script de Publicadores. Ese
-script verifica la firma en cada `doPost` y en `?action=datosPersonales`, y
-rechaza si no hay token, si venció, o si el rol no alcanza (por ejemplo,
-eliminar solo admin). El sitio ya guarda `token` en la sesión
-(`app-auth.js`); faltaría mandarlo en cada pedido.
+| Pedido | Quién puede |
+|---|---|
+| `eliminarPublicador`, `importarRespuestas` (Cerrar mes), `eliminarRespuestasDePersona`, acciones desconocidas | admin |
+| `cambiarGrupo`, `agregarPublicador`, `renombrarPublicador`, `cambiarEstado`, `cambiarUsoDatos`, `subirDocumento`, `borrarDocumento`, `actualizarDatosPersonalesAdmin` | admin, capitán |
+| `guardarDatosPersonales`, `?action=datosPersonales`, `?action=publicadoresDetalle` | cualquier usuario logueado |
+| Envío de informe (FormData) y `?action=publicadores` (lista grupo/nombre) | **abierto**: el formulario de informes se usa sin iniciar sesión. Se cierra poniendo `INFORME_REQUIERE_SESION = true` (el formulario ya manda el token si hay sesión). |
 
-Aplica lo mismo a los demás backends que escriben (Territorios, Traslado).
+Si falta `TOKEN_SECRET` en Publicadores, se rechaza todo lo protegido (no
+queda abierto por olvido). Las cuentas de usuario (pestaña Usuarios) ya
+pedían la contraseña del admin y viven en el script de Auth, sin cambios.
+
+**Para desplegarlo** (los dos scripts a la vez; si se publica solo uno, el
+portal deja de poder editar):
+
+1. Generar un secreto largo al azar, por ejemplo en la consola del
+   navegador: `crypto.randomUUID() + crypto.randomUUID()`.
+2. En el proyecto de **Auth** y en el de **Publicadores**: *Configuración del
+   proyecto (engranaje) → Propiedades del script → Agregar propiedad*,
+   nombre `TOKEN_SECRET`, el **mismo valor** en los dos. No se pega en el
+   código ni en el repositorio.
+3. Copiar `google-apps-script-auth.js` y `google-apps-script-publicadores.js`
+   a sus editores y en cada uno *Implementar → Gestionar implementaciones →
+   editar → Nueva versión*.
+4. Publicar el sitio (`main`).
+5. **Todos tienen que volver a iniciar sesión**: las sesiones abiertas antes
+   del cambio no tienen `apiToken` y Publicadores responde "Falta la sesión:
+   cerrá sesión y volvé a entrar al portal".
+
+Cambiar `TOKEN_SECRET` invalida todas las sesiones (sirve si se filtra).
+
+### S3. Territorios y Traslado no piden sesión
+
+Mismo problema y misma solución que S1 para los otros backends que
+escriben: cargar `TOKEN_SECRET` en sus propiedades, copiar
+`verificarSesion_` y mandar `AuthApp.getApiToken()` desde `mapa.html`,
+`territoriosSalinas.html`, `traslado.html` y `transporte.html`.
+
+### S4. Datos personales visibles para cualquier logueado
+
+`datos-personales.html` (que ve cualquier usuario) trae los datos guardados
+de la persona elegida para precargar el formulario, así que un publicador
+puede leer los de cualquier otro. Opción: que `?action=datosPersonales` sea
+solo admin/capitán, salvo que el nombre pedido sea el del propio usuario
+(hoy el usuario del login no está atado a un nombre de la planilla).
 
 ### S2. La contraseña viaja en la URL
 

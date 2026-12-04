@@ -20,6 +20,9 @@
 //                             app-auth.js).
 //   - doGet ?op=validate    : valida un token temporal (código previo, sin
 //                             cambios).
+//   Además, el login devuelve `apiToken`: un token firmado con HMAC
+//   (propiedad del script TOKEN_SECRET) que el sitio manda al Apps Script
+//   de Publicadores para que este sepa quién es y qué rol tiene.
 //   - doGet ?op=log         : anota en la pestaña "Accesos" a qué sección
 //                             entró alguien (con el token que devuelve login;
 //                             el login en sí también queda anotado).
@@ -81,7 +84,34 @@ function apiLogin(username, password) {
   guardarToken_(token, { u: user.username, r: user.role || '', n: nombreCompleto });
   registrarAcceso_(user.username, nombreCompleto, user.role || '', 'Inició sesión', '');
 
-  return { ok: true, user: user.username, username: user.username, role: user.role || '', nombre: user.nombre || '', apellido: user.apellido || '', token: token };
+  // Token FIRMADO para los otros backends (hoy: Publicadores). El `token` de
+  // arriba vive en la caché de ESTE proyecto y ningún otro Apps Script la
+  // puede leer; este lo verifica cualquier script que tenga el mismo
+  // TOKEN_SECRET en sus Propiedades, sin consultar a nadie.
+  const apiToken = firmarTokenApi_(user.username, user.role || '');
+
+  return { ok: true, user: user.username, username: user.username, role: user.role || '', nombre: user.nombre || '', apellido: user.apellido || '', token: token, apiToken: apiToken };
+}
+
+/***** TOKEN FIRMADO (HMAC-SHA256) para los otros Apps Script *****/
+// Formato: base64(JSON {u, r, exp}) + "." + base64(HMAC-SHA256(parte1, TOKEN_SECRET))
+//   u: usuario, r: rol, exp: vencimiento en milisegundos (Date.now()).
+// El secreto va en Configuración del proyecto > Propiedades del script >
+// TOKEN_SECRET, con EXACTAMENTE el mismo valor en este proyecto y en el de
+// Publicadores (google-apps-script-publicadores.js, verificarSesion_). Si
+// falta, el login sigue andando pero no se emite apiToken (y Publicadores
+// va a rechazar los pedidos).
+// Vence a las 12 h fijas desde el login (no se renueva con el uso): después
+// hay que volver a iniciar sesión. Cambiar TOKEN_SECRET invalida todos.
+const API_TOKEN_HORAS = 12;
+
+function firmarTokenApi_(usuario, rol) {
+  const secreto = PropertiesService.getScriptProperties().getProperty('TOKEN_SECRET');
+  if (!secreto) return '';
+  const payload = JSON.stringify({ u: String(usuario || ''), r: String(rol || ''), exp: Date.now() + API_TOKEN_HORAS * 3600 * 1000 });
+  const parte = Utilities.base64Encode(payload, Utilities.Charset.UTF_8);
+  const firma = Utilities.base64Encode(Utilities.computeHmacSha256Signature(parte, secreto, Utilities.Charset.UTF_8));
+  return parte + '.' + firma;
 }
 
 /***** REGISTRO DE ACCESOS (pestaña "Accesos") *****/
