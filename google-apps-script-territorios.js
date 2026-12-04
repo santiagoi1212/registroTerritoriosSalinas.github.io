@@ -520,7 +520,7 @@ function verificarSesion_(token) {
   if (!datos || typeof datos.exp !== 'number' || datos.exp <= Date.now()) {
     return { ok: false, codigo: 'sesion_vencida', error: 'Tu sesión venció: volvé a iniciar sesión.' };
   }
-  return { ok: true, usuario: String(datos.u || ''), rol: String(datos.r || '').trim().toLowerCase(), nombre: String(datos.n || '') };
+  return { ok: true, usuario: String(datos.u || ''), rol: String(datos.r || '').trim().toLowerCase(), nombre: String(datos.n || ''), grupo: String(datos.g || '').trim() };
 }
 
 // Todo lo que escribe pide sesión (el mapa solo se usa desde el portal).

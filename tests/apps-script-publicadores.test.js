@@ -333,6 +333,19 @@ test("capitán cuyo nombre no está en la lista: no ve a nadie y se avisa", () =
   }
 });
 
+test("el grupo cargado en la cuenta manda sobre el nombre (y sirve sin nombre en la lista)", () => {
+  const { get, postCon } = preparar({ publicadores: publicadores(7) });
+  // Persona Numero 1 está en el grupo 2, pero su cuenta dice grupo 3.
+  const t = tokenFirmado({ usuario: "ngunaris", rol: "capitan", nombre: "Persona Numero 1", grupo: "3", exp: AHORA + UNA_HORA });
+  const r = get("publicadoresDetalle", { token: t });
+  assert.equal(r.grupo, "3");
+  assert.deepEqual(r.publicadores.map(p => p.Nombre).sort(), ["Persona Numero 2", "Persona Numero 7"]);
+  assert.equal(postCon(t, { action: "cambiarEstado", nombre: "Persona Numero 2", estado: "Publicador" }).codigo, undefined);
+  assert.equal(postCon(t, { action: "cambiarEstado", nombre: "Persona Numero 6", estado: "Publicador" }).codigo, "otro_grupo");
+  const sinNombre = tokenFirmado({ usuario: "prueba", rol: "capitan", nombre: "No Esta En La Lista", grupo: "3", exp: AHORA + UNA_HORA });
+  assert.equal(get("publicadoresDetalle", { token: sinNombre }).publicadores.length, 2);
+});
+
 test("publicador: publicadoresDetalle trae solo su grupo", () => {
   const { get } = preparar({ publicadores: publicadores(7) });
   const r = get("publicadoresDetalle", { token: token("publicador", undefined, "Persona Numero 2") });

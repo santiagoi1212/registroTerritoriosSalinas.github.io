@@ -12,8 +12,11 @@ const crypto = require("node:crypto");
 const SECRETO_PRUEBA = "secreto-de-prueba-no-usar-en-produccion";
 const PROPIEDADES_PRUEBA = { TOKEN_SECRET: SECRETO_PRUEBA };
 
-function tokenFirmado({ usuario = "admin1", rol = "admin", nombre = "", exp, secreto = SECRETO_PRUEBA }) {
-  const parte = Buffer.from(JSON.stringify({ u: usuario, r: rol, n: nombre, exp }), "utf8").toString("base64");
+function tokenFirmado({ usuario = "admin1", rol = "admin", nombre = "", grupo, exp, secreto = SECRETO_PRUEBA }) {
+  const datos = { u: usuario, r: rol, n: nombre };
+  if (grupo) datos.g = String(grupo);
+  datos.exp = exp;
+  const parte = Buffer.from(JSON.stringify(datos), "utf8").toString("base64");
   const firma = crypto.createHmac("sha256", Buffer.from(secreto, "utf8")).update(Buffer.from(parte, "utf8")).digest("base64");
   return parte + "." + firma;
 }

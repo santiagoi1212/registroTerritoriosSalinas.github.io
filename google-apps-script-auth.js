@@ -57,7 +57,10 @@ const SHEET_NAME = 'Usuarios';
 // trabarle el login a nadie el día que se despliega este cambio.
 const CONGREGACION_PORTAL = 'Salinas';
 
-const CAMPOS_USUARIO = ['username', 'salt', 'hash_hex', 'role', 'nombre', 'apellido', 'congregacion'];
+// grupo: número de grupo de la cuenta (lo pone el admin en Administradores).
+// Si está vacío, Publicadores e Informes lo buscan por nombre y apellido en
+// la lista de Publicadores. Se agrega solo como columna nueva al final.
+const CAMPOS_USUARIO = ['username', 'salt', 'hash_hex', 'role', 'nombre', 'apellido', 'congregacion', 'grupo'];
 
 function jsonResponse_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
@@ -93,13 +96,13 @@ function apiLogin(username, password) {
   // arriba vive en la caché de ESTE proyecto y ningún otro Apps Script la
   // puede leer; este lo verifica cualquier script que tenga el mismo
   // TOKEN_SECRET en sus Propiedades, sin consultar a nadie.
-  const apiToken = firmarTokenApi_(user.username, user.role || '', nombreCompleto);
+  const apiToken = firmarTokenApi_(user.username, user.role || '', nombreCompleto, user.grupo || '');
 
   return { ok: true, user: user.username, username: user.username, role: user.role || '', nombre: user.nombre || '', apellido: user.apellido || '', token: token, apiToken: apiToken };
 }
 
 /***** TOKEN FIRMADO (HMAC-SHA256) para los otros Apps Script *****/
-// Formato: base64(JSON {u, r, n, exp}) + "." + base64(HMAC-SHA256(parte1, TOKEN_SECRET))
+// Formato: base64(JSON {u, r, n, g?, exp}) + "." + base64(HMAC-SHA256(parte1, TOKEN_SECRET))
 //   u: usuario, r: rol, exp: vencimiento en milisegundos (Date.now()).
 // El secreto va en Configuración del proyecto > Propiedades del script >
 // TOKEN_SECRET, con EXACTAMENTE el mismo valor en este proyecto y en el de
@@ -112,10 +115,15 @@ const API_TOKEN_HORAS = 12;
 
 // n (nombre y apellido de la cuenta) lo usa Publicadores para que un
 // publicador vea y guarde solo SUS datos personales (S4).
-function firmarTokenApi_(usuario, rol, nombre) {
+// g (grupo de la cuenta, puede ir vacío) define qué grupo ve un capitán o
+// publicador; si falta, los backends lo buscan por n.
+function firmarTokenApi_(usuario, rol, nombre, grupo) {
   const secreto = PropertiesService.getScriptProperties().getProperty('TOKEN_SECRET');
   if (!secreto) return '';
-  const payload = JSON.stringify({ u: String(usuario || ''), r: String(rol || ''), n: String(nombre || ''), exp: Date.now() + API_TOKEN_HORAS * 3600 * 1000 });
+  const datos = { u: String(usuario || ''), r: String(rol || ''), n: String(nombre || '') };
+  if (grupo) datos.g = String(grupo).trim();
+  datos.exp = Date.now() + API_TOKEN_HORAS * 3600 * 1000;
+  const payload = JSON.stringify(datos);
   const parte = Utilities.base64Encode(payload, Utilities.Charset.UTF_8);
   const firma = Utilities.base64Encode(Utilities.computeHmacSha256Signature(parte, secreto, Utilities.Charset.UTF_8));
   return parte + '.' + firma;
@@ -253,6 +261,7 @@ function findUser(username) {
         nombre: String(row[idx.nombre] ?? '').trim(),
         apellido: String(row[idx.apellido] ?? '').trim(),
         congregacion: String(row[idx.congregacion] ?? '').trim(),
+        grupo: idx.grupo >= 0 ? String(row[idx.grupo] ?? '').trim() : '',
       };
     }
   }
@@ -345,6 +354,7 @@ function accionListarUsuarios_(data) {
       apellido: String(row[idx.apellido] || '').trim(),
       role: String(row[idx.role] || '').trim(),
       congregacion: congregacion,
+      grupo: idx.grupo >= 0 ? String(row[idx.grupo] || '').trim() : '',
     });
   }
   return { ok: true, usuarios: usuarios };
@@ -373,6 +383,7 @@ function accionCrearUsuario_(data) {
   fila[idx.role] = String(data.role || '').trim();
   fila[idx.nombre] = String(data.nombre || '').trim();
   fila[idx.apellido] = String(data.apellido || '').trim();
+  fila[idx.grupo] = String(data.grupo || '').trim();
   // Siempre la congregación del admin que lo está creando, no lo que venga
   // en el pedido — así nadie crea de arrastre un usuario para otra
   // congregación que no debería gestionar.
@@ -408,6 +419,7 @@ function accionActualizarUsuario_(data) {
   if (data.nombre != null) sh.getRange(fila, idx.nombre + 1).setValue(String(data.nombre).trim());
   if (data.apellido != null) sh.getRange(fila, idx.apellido + 1).setValue(String(data.apellido).trim());
   if (data.role != null) sh.getRange(fila, idx.role + 1).setValue(String(data.role).trim());
+  if (data.grupo != null) sh.getRange(fila, idx.grupo + 1).setValue(String(data.grupo).trim());
   // La congregación NO se edita desde acá a propósito: si un admin pudiera
   // cambiarla libremente, podría "pasar" un usuario a otra congregación que
   // no le corresponde gestionar.

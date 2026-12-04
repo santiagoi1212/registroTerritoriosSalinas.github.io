@@ -418,7 +418,9 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
           <label for="nuevo-usuario-apellido">Apellido</label>
           <input id="nuevo-usuario-apellido" class="form-input" type="text" style="width:100%; margin-bottom:14px;">
           <label for="nuevo-usuario-role">Rol</label>
-          <input id="nuevo-usuario-role" class="form-input" type="text" list="lista-roles" placeholder="admin / capitan / publicador / territorios" style="width:100%; margin-bottom:16px;">
+          <input id="nuevo-usuario-role" class="form-input" type="text" list="lista-roles" placeholder="admin / capitan / publicador / territorios" style="width:100%; margin-bottom:14px;">
+          <label for="nuevo-usuario-grupo">Grupo <span class="muted">(qué grupo ve; vacío = se busca por su nombre en la lista)</span></label>
+          <input id="nuevo-usuario-grupo" class="form-input" type="text" inputmode="numeric" placeholder="ej. 3" style="width:100%; margin-bottom:16px;">
           <datalist id="lista-roles">
             <option value="admin"></option>
             <option value="capitan"></option>
@@ -1836,7 +1838,7 @@ async function recargarUsuarios(){
 }
 
 function limpiarFormAgregarUsuario(){
-  ['nuevo-usuario-username', 'nuevo-usuario-password', 'nuevo-usuario-nombre', 'nuevo-usuario-apellido', 'nuevo-usuario-role'].forEach(id => {
+  ['nuevo-usuario-username', 'nuevo-usuario-password', 'nuevo-usuario-nombre', 'nuevo-usuario-apellido', 'nuevo-usuario-role', 'nuevo-usuario-grupo'].forEach(id => {
     document.getElementById(id).value = '';
   });
 }
@@ -1847,13 +1849,14 @@ async function confirmarAgregarUsuario(){
   const nombre = document.getElementById('nuevo-usuario-nombre').value.trim();
   const apellido = document.getElementById('nuevo-usuario-apellido').value.trim();
   const role = document.getElementById('nuevo-usuario-role').value.trim();
+  const grupo = document.getElementById('nuevo-usuario-grupo').value.trim();
 
   if (!username){ window.showToast('Ingresá el usuario.', 'error'); return; }
   if (!password || password.length < 6){ window.showToast('La contraseña tiene que tener al menos 6 caracteres.', 'error'); return; }
 
   const btn = document.getElementById('btnConfirmarAgregarUsuario');
   btn.disabled = true;
-  const resultado = await llamarUsuariosAPI('crearUsuario', { ...adminAuthCache, username, password, nombre, apellido, role });
+  const resultado = await llamarUsuariosAPI('crearUsuario', { ...adminAuthCache, username, password, nombre, apellido, role, grupo });
   btn.disabled = false;
 
   if (!resultado.ok){
@@ -1875,13 +1878,14 @@ function renderTablaUsuarios(usuarios){
   cont.innerHTML = `
     <div class="tabla-wrap">
       <table>
-        <thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Congregación</th><th></th></tr></thead>
+        <thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Grupo</th><th>Congregación</th><th></th></tr></thead>
         <tbody>
           ${usuarios.map((u, idx) => `
             <tr data-idx="${idx}">
               <td>${u.username}</td>
               <td>${[u.nombre, u.apellido].filter(Boolean).join(' ') || '—'}</td>
               <td>${u.role || '—'}</td>
+              <td>${u.grupo || '<span class="muted">por nombre</span>'}</td>
               <td>${u.congregacion}</td>
               <td style="white-space:nowrap;">
                 <button type="button" class="btn-mini-usuario" data-accion="editar">Editar</button>
@@ -1948,6 +1952,10 @@ function abrirEdicionUsuario(u){
       <span class="l">Rol</span>
       <input id="edit-usuario-role" class="form-input" type="text" list="lista-roles" value="${escapeAttr(u.role || '')}" style="width:100%;">
     </div>
+    <div class="modal-row">
+      <span class="l">Grupo (qué grupo ve; vacío = se busca por su nombre en la lista)</span>
+      <input id="edit-usuario-grupo" class="form-input" type="text" inputmode="numeric" placeholder="ej. 3" value="${escapeAttr(u.grupo || '')}" style="width:100%;">
+    </div>
     <div style="display:flex; gap:8px;">
       <button type="button" id="btn-guardar-edicion-usuario" class="btn-primary" style="flex:1;">Guardar</button>
       <button type="button" id="btn-cancelar-edicion-usuario" class="btn-cancel">Cancelar</button>
@@ -1963,6 +1971,7 @@ async function guardarEdicionUsuario(u){
   const nombre = document.getElementById('edit-usuario-nombre').value.trim();
   const apellido = document.getElementById('edit-usuario-apellido').value.trim();
   const role = document.getElementById('edit-usuario-role').value.trim();
+  const grupo = document.getElementById('edit-usuario-grupo').value.trim();
   if (!nuevoUsername){ window.showToast('Ingresá el usuario.', 'error'); return; }
 
   const btn = document.getElementById('btn-guardar-edicion-usuario');
@@ -1970,7 +1979,7 @@ async function guardarEdicionUsuario(u){
   const resultado = await llamarUsuariosAPI('actualizarUsuario', {
     ...adminAuthCache,
     usernameActual: u.username,
-    nuevoUsername, nombre, apellido, role
+    nuevoUsername, nombre, apellido, role, grupo
   });
   if (btn) btn.disabled = false;
 

@@ -57,10 +57,12 @@ eso es solo **en el navegador**. Lo que de verdad frena es el backend.
 | `publicador` | Las secciones sin candado: Mapa, sus propios datos personales, Informes por grupo (solo el suyo), Informe de predicación |
 | `territorios` | Lo mismo que un publicador (su grupo en Informes por grupo, sus datos personales, el informe) y además el **Mapa de Territorios completo**: ve los territorios y registra manzanas. Borrar y asignar personales siguen siendo del admin. |
 
-**El grupo de cada uno sale de su nombre**: el nombre y apellido de su
-cuenta de login (viaja firmado en el token) se busca en la lista de
-Publicadores, sin importar mayúsculas, tildes ni orden de las palabras, y se
-toma ese grupo. Si no aparece, no ve a nadie y la pantalla lo avisa. Lo
+**El grupo de cada uno** es el que tiene cargado su cuenta (columna
+*Grupo* en Administradores; viaja firmado en el token). Si está vacío, se
+busca el nombre y apellido de la cuenta en la lista de Publicadores, sin
+importar mayúsculas, tildes ni orden de las palabras, y se toma ese grupo.
+Si tampoco aparece, no ve a nadie y la pantalla lo avisa. Cambiar el grupo
+de una cuenta vale desde su próximo inicio de sesión. Lo
 filtran **los servidores** (Publicadores en `publicadoresDetalle`, datos
 personales y cada edición; Informes en `?action=cache`), así que no alcanza
 con tocar el navegador. Las cachés del navegador son una por usuario.

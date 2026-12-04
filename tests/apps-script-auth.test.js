@@ -50,6 +50,23 @@ test("login por POST: usuario y clave correctos devuelven rol, token y apiToken 
   assert.equal(datos.n, "Nombre Apellido", "S4: el nombre de la cuenta va en el token");
 });
 
+test("login: el grupo de la cuenta viaja en el token", () => {
+  const entorno = crearEntorno({
+    [ID_PLANILLA]: {
+      Usuarios: [
+        ["username", "salt", "hash_hex", "role", "nombre", "apellido", "congregacion", "grupo"],
+        filaUsuario("ngunaris", CLAVE, "capitan").concat(["3"]),
+      ],
+      Accesos: [],
+    },
+  });
+  entorno.globals.PropertiesService.getScriptProperties().setProperty("TOKEN_SECRET", "secreto-de-prueba");
+  const auth = cargarScript(ARCHIVO_AUTH, entorno, ["doPost"]);
+  const r = post(auth, { op: "login", username: "ngunaris", password: CLAVE });
+  const datos = JSON.parse(Buffer.from(r.apiToken.split(".")[0], "base64").toString("utf8"));
+  assert.equal(datos.g, "3");
+});
+
 test("login por POST: clave incorrecta o usuario inexistente -> rechazado, sin tokens", () => {
   const { auth } = entornoAuth();
   for (const cuerpo of [

@@ -336,3 +336,11 @@ test("?action=cache: capitanes de distintos grupos comparten la misma caché del
   pedir();
   assert.equal(entorno.contadores.lecturas, 0);
 });
+
+test("?action=cache: el grupo cargado en la cuenta manda sobre el nombre", () => {
+  const { pedir } = entornoInformes(40, 6);
+  // "Nombre Apellido 1" está en el grupo 2; la cuenta dice 3.
+  const r = leerRespuesta(pedir(tokenFirmado({ rol: "capitan", nombre: "Nombre Apellido 1", grupo: "3", exp: 1_900_000_000_000 })));
+  assert.equal(r.grupo, "3");
+  assert.ok(r.roster.length > 0 && r.roster.every(p => String(p.grupo) === "3"));
+});

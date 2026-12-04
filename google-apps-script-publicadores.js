@@ -266,7 +266,7 @@ function verificarSesion_(token, roles) {
   if ((roles && roles.indexOf(rol) === -1) || (!roles && ROLES_SIN_PUBLICADORES.indexOf(rol) !== -1)) {
     return { ok: false, codigo: "sin_permiso", error: "Tu usuario no tiene permiso para esta acción." };
   }
-  return { ok: true, usuario: String(datos.u || ""), rol: rol, nombre: String(datos.n || "") };
+  return { ok: true, usuario: String(datos.u || ""), rol: rol, nombre: String(datos.n || ""), grupo: String(datos.g || "").trim() };
 }
 
 // S4: los datos personales (salud, dirección, teléfonos) de una persona los
@@ -279,11 +279,15 @@ function claveNombreSinOrden_(s) {
 }
 
 // Alcance por grupo: el admin ve todo; los demás (capitán, publicador) solo
-// el grupo en el que figuran ELLOS en la pestaña Publicadores, buscados por
-// el nombre y apellido de su cuenta. "" = no se encontró (no ve a nadie).
+// su grupo: el que tiene cargado su cuenta (columna grupo de Usuarios en
+// Auth, viaja en el token) o, si está vacío, el grupo en el que figuran ELLOS
+// en la pestaña Publicadores, buscados por el nombre y apellido de su cuenta.
+// "" = no se encontró (no ve a nadie).
 // Usa la lista de detalle cacheada, así que no suma lecturas de planilla.
 function grupoDeSesion_(auth) {
   if (auth.rol === "admin") return null;
+  // El grupo cargado en la cuenta (Administradores) manda sobre el nombre.
+  if (auth.grupo) return auth.grupo;
   const clave = claveNombreSinOrden_(auth.nombre);
   if (!clave) return "";
   const yo = obtenerPublicadoresDetalleConCache_().find(p => claveNombreSinOrden_(p.Nombre) === clave);

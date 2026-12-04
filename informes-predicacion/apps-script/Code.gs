@@ -319,7 +319,7 @@ function verificarSesion_(token) {
   if (!datos || typeof datos.exp !== 'number' || datos.exp <= Date.now()) {
     return { ok: false, codigo: 'sesion_vencida', error: 'Tu sesión venció: volvé a iniciar sesión.' };
   }
-  return { ok: true, usuario: String(datos.u || ''), rol: String(datos.r || '').trim().toLowerCase(), nombre: String(datos.n || '') };
+  return { ok: true, usuario: String(datos.u || ''), rol: String(datos.r || '').trim().toLowerCase(), nombre: String(datos.n || ''), grupo: String(datos.g || '').trim() };
 }
 
 /* ======================= Alcance por grupo ======================= */
@@ -343,13 +343,15 @@ function normalizarNombreInformes_(s) {
 
 function filtrarPorGrupo_(data, sesion) {
   if (!data || data.error) return data;
-  var clave = claveNombreSinOrden_(sesion.nombre);
   var roster = data.roster || [];
-  var yo = null;
-  for (var i = 0; clave && i < roster.length; i++) {
-    if (claveNombreSinOrden_(roster[i].nombre) === clave) { yo = roster[i]; break; }
+  // El grupo cargado en la cuenta (Administradores) manda sobre el nombre.
+  var grupo = sesion.grupo || '';
+  if (!grupo) {
+    var clave = claveNombreSinOrden_(sesion.nombre);
+    for (var i = 0; clave && i < roster.length; i++) {
+      if (claveNombreSinOrden_(roster[i].nombre) === clave) { grupo = String(roster[i].grupo == null ? '' : roster[i].grupo).trim(); break; }
+    }
   }
-  var grupo = yo ? String(yo.grupo == null ? '' : yo.grupo).trim() : '';
   var delGrupo = grupo ? roster.filter(function (r) { return String(r.grupo == null ? '' : r.grupo).trim() === grupo; }) : [];
   var nombres = {};
   delGrupo.forEach(function (r) { nombres[normalizarNombreInformes_(r.nombre)] = true; });
