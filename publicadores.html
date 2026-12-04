@@ -274,6 +274,10 @@
   }
   .btn-mover:hover{ background:#263449; }
   .btn-mover:disabled{ opacity:.5; cursor:not-allowed; }
+  .btn-eliminar-org{ border-color:#7f1d1d; color:#f87171; }
+  .btn-eliminar-org:hover{ background:rgba(239,68,68,.12); }
+  .grupo-organizar-card.grupo-pendiente{ border-color:#b45309; }
+  .grupo-organizar-card.grupo-pendiente h2{ color:#fbbf24; }
 
   .dp-detalle{ border-top:1px solid var(--border); margin-top:6px; padding-top:4px; }
   .radio-group-dp{ display:flex; gap:8px; }
@@ -343,6 +347,7 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
         <label for="nuevo-grupo">Grupo</label>
         <select id="nuevo-grupo" class="form-input" style="width:100%; margin-bottom:14px;">
           <option value="">Elegí un grupo</option>
+          <option value="__sin__">Sin grupo (pendiente de asignar)</option>
           <option value="1">Grupo 1</option>
           <option value="2">Grupo 2</option>
           <option value="3">Grupo 3</option>
@@ -365,7 +370,11 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
     </div>
 
     <div id="view-grupos" style="display:none">
-      <p class="subtitle" style="margin:0 0 16px;">Movés a alguien de un grupo a otro eligiendo el grupo destino y confirmando.</p>
+      <p class="subtitle" style="margin:0 0 16px;">Movés a alguien de un grupo a otro, lo quitás de su grupo (queda pendiente de asignar) o lo eliminás. Siempre se pide confirmación.</p>
+      <div class="toolbar">
+        <button id="btnAgregarPublicadorGrupos" class="btn-primary" type="button">+ Agregar publicador</button>
+      </div>
+      <div id="form-agregar-slot-grupos"></div>
       <div id="grupos-organizar"><div class="cargando-inline"><span class="spinner-sm"></span> Cargando…</div></div>
     </div>
 
@@ -646,7 +655,10 @@ function abrirModalPersona(p){
 }
 
 async function eliminarPublicadorActual(){
-  const persona = personaAbierta;
+  if (personaAbierta) await eliminarPublicador(personaAbierta);
+}
+
+async function eliminarPublicador(persona){
   if (!persona) return;
   if (!confirm(`¿Eliminar a ${persona.nombre} de la planilla de Publicadores? Esto borra su fila entera (grupo, DPA, estado, etc.) y no se puede deshacer.`)) return;
 
@@ -680,7 +692,7 @@ async function eliminarPublicadorActual(){
     if (!data || !data.ok) throw new Error((data && data.error) || 'Error al eliminar');
     window.showToast(`${persona.nombre} eliminado`, 'success');
   } catch (err){
-    console.error('eliminarPublicadorActual', err);
+    console.error('eliminarPublicador', err);
     personasCache.splice(Math.min(indiceOriginal, personasCache.length), 0, persona);
     window.PublicadoresApp.actualizarCachePublicadores(personasCache);
     window.PublicadoresApp.renderResumen(document.getElementById('resumen'), personasCache);
@@ -1005,10 +1017,18 @@ function reRenderTrasCambio(){
 // --- Alta de publicador ---
 const formAgregarPublicador = document.getElementById('form-agregar-publicador');
 
-document.getElementById('btnAgregarPublicador').addEventListener('click', () => {
+// El mismo formulario se usa en "Ver estado" y en "Organizar grupos": se
+// mueve al lugar desde donde se abrió.
+const slotFormEstado = formAgregarPublicador.parentNode;
+const slotFormEstadoSig = formAgregarPublicador.nextSibling;
+function toggleFormAgregar(enGrupos){
+  if (enGrupos) document.getElementById('form-agregar-slot-grupos').appendChild(formAgregarPublicador);
+  else slotFormEstado.insertBefore(formAgregarPublicador, slotFormEstadoSig);
   formAgregarPublicador.style.display = formAgregarPublicador.style.display === 'none' ? 'block' : 'none';
   if (formAgregarPublicador.style.display === 'block') document.getElementById('nuevo-nombre').focus();
-});
+}
+document.getElementById('btnAgregarPublicador').addEventListener('click', () => toggleFormAgregar(false));
+document.getElementById('btnAgregarPublicadorGrupos').addEventListener('click', () => toggleFormAgregar(true));
 
 document.getElementById('btnCancelarAgregar').addEventListener('click', () => {
   formAgregarPublicador.style.display = 'none';
@@ -1019,10 +1039,15 @@ document.getElementById('btnCancelarAgregar').addEventListener('click', () => {
 
 document.getElementById('btnConfirmarAgregar').addEventListener('click', async () => {
   const nombre = document.getElementById('nuevo-nombre').value.trim();
-  const grupo = document.getElementById('nuevo-grupo').value;
+  const grupoElegido = document.getElementById('nuevo-grupo').value;
+  const sinGrupo = grupoElegido === '__sin__';
+  const grupo = sinGrupo ? '' : grupoElegido;
   const sexo = document.getElementById('nuevo-sexo').value;
   if (!nombre){ window.showToast('Ingresá el nombre.', 'error'); return; }
-  if (!grupo){ window.showToast('Elegí un grupo.', 'error'); return; }
+  if (!grupoElegido){ window.showToast('Elegí un grupo (o "Sin grupo").', 'error'); return; }
+  if (personasCache.some(p => window.PublicadoresApp.normalizeName(p.nombre) === window.PublicadoresApp.normalizeName(nombre))){
+    window.showToast(`Ya existe "${nombre}" en la lista.`, 'error'); return;
+  }
   if (!sexo){ window.showToast('Elegí el sexo.', 'error'); return; }
 
   const cfg = window.APP_CONFIG || {};
@@ -1038,7 +1063,9 @@ document.getElementById('btnConfirmarAgregar').addEventListener('click', async (
       method: 'POST',
       credentials: 'omit',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'agregarPublicador', nombre, grupo, sexo })
+      body: JSON.stringify(sinGrupo
+        ? { action: 'agregarPublicador', nombre, sinGrupo: true, sexo }
+        : { action: 'agregarPublicador', nombre, grupo, sexo })
     });
     const data = await res.json();
     if (!data || !data.ok) throw new Error((data && data.error) || 'Error al agregar');
@@ -1059,7 +1086,7 @@ document.getElementById('btnConfirmarAgregar').addEventListener('click', async (
     renderOrganizarGrupos();
     renderEstadisticas();
 
-    window.showToast(`${nombre} agregado al Grupo ${grupo}`, 'success');
+    window.showToast(sinGrupo ? `${nombre} agregado (pendiente de asignar grupo)` : `${nombre} agregado al Grupo ${grupo}`, 'success');
     document.getElementById('nuevo-nombre').value = '';
     document.getElementById('nuevo-grupo').value = '';
     document.getElementById('nuevo-sexo').value = '';
@@ -1439,7 +1466,7 @@ function renderEstadisticas(){
   });
 }
 
-// --- Organizar grupos: mover a alguien de un grupo a otro ---
+// --- Organizar grupos: mover, quitar del grupo (queda pendiente) o eliminar ---
 function renderOrganizarGrupos(){
   const cont = document.getElementById('grupos-organizar');
   if (!cont) return;
@@ -1463,13 +1490,17 @@ function renderOrganizarGrupos(){
     porGrupo.get(g).push({ ...p, __idx: idx });
   });
 
+  // "Sin grupo" va primero: son los que quedaron pendientes de asignar.
   const grupos = Array.from(porGrupo.keys()).sort((a, b) => {
+    if (a === 'Sin grupo') return -1;
+    if (b === 'Sin grupo') return 1;
     const na = parseInt(a, 10), nb = parseInt(b, 10);
     if (isFinite(na) && isFinite(nb)) return na - nb;
     return String(a).localeCompare(String(b), 'es');
   });
 
   cont.innerHTML = grupos.map(g => {
+    const esSinGrupo = g === 'Sin grupo';
     const filas = porGrupo.get(g).map(p => {
       const opciones = gruposDisponibles
         .filter(dest => dest !== g)
@@ -1479,16 +1510,19 @@ function renderOrganizarGrupos(){
         <div class="persona-mover" data-idx="${p.__idx}">
           <span class="p-nombre">${p.nombre}</span>
           <select class="form-input sel-grupo-destino">${opciones || '<option value="">No hay otro grupo</option>'}</select>
-          <button type="button" class="btn-mover">Mover</button>
+          <button type="button" class="btn-mover">${esSinGrupo ? 'Asignar' : 'Mover'}</button>
+          ${esSinGrupo ? '' : '<button type="button" class="btn-mover btn-quitar-grupo" title="Lo saca del grupo y queda pendiente de asignar">Quitar del grupo</button>'}
+          <button type="button" class="btn-mover btn-eliminar-org" title="Borra su fila de la planilla">Eliminar</button>
         </div>
       `;
     }).join('');
 
     const colapsado = gruposColapsadosOrganizar.has(String(g));
+    const titulo = esSinGrupo ? 'Pendientes de asignar grupo' : `Grupo ${g}`;
     return `
-      <div class="grupo-organizar-card ${colapsado ? 'colapsado' : ''}">
+      <div class="grupo-organizar-card ${colapsado ? 'colapsado' : ''} ${esSinGrupo ? 'grupo-pendiente' : ''}">
         <h2 class="grupo-toggle" data-grupo="${g}" tabindex="0" role="button" aria-expanded="${!colapsado}">
-          <span class="grupo-toggle-caret">${colapsado ? '▸' : '▾'}</span> Grupo ${g} <span class="muted">(${porGrupo.get(g).length})</span>
+          <span class="grupo-toggle-caret">${colapsado ? '▸' : '▾'}</span> ${titulo} <span class="muted">(${porGrupo.get(g).length})</span>
         </h2>
         <div class="grupo-organizar-body">${filas}</div>
       </div>
@@ -1516,9 +1550,20 @@ function renderOrganizarGrupos(){
     btn.addEventListener('click', async () => {
       const destino = sel.value;
       if (!destino) return;
-      if (!confirm(`¿Mover a ${persona.nombre} del Grupo ${persona.grupo} al Grupo ${destino}?`)) return;
+      const pregunta = persona.grupo
+        ? `¿Mover a ${persona.nombre} del Grupo ${persona.grupo} al Grupo ${destino}?`
+        : `¿Asignar a ${persona.nombre} al Grupo ${destino}?`;
+      if (!confirm(pregunta)) return;
       await moverPersonaDeGrupo(persona, destino, btn);
     });
+
+    const btnQuitar = fila.querySelector('.btn-quitar-grupo');
+    if (btnQuitar) btnQuitar.addEventListener('click', async () => {
+      if (!confirm(`¿Quitar a ${persona.nombre} del Grupo ${persona.grupo}? Queda en "Pendientes de asignar grupo" hasta que lo asignes a otro.`)) return;
+      await moverPersonaDeGrupo(persona, '', btnQuitar);
+    });
+
+    fila.querySelector('.btn-eliminar-org').addEventListener('click', () => eliminarPublicador(persona));
   });
 }
 
@@ -1545,11 +1590,15 @@ async function moverPersonaDeGrupo(persona, grupoDestino, btn){
       method: 'POST',
       credentials: 'omit',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'cambiarGrupo', nombre: persona.nombre, grupo: grupoDestino })
+      body: JSON.stringify(grupoDestino
+        ? { action: 'cambiarGrupo', nombre: persona.nombre, grupo: grupoDestino }
+        : { action: 'cambiarGrupo', nombre: persona.nombre, sinGrupo: true })
     });
     const data = await res.json();
     if (!data || !data.ok) throw new Error((data && data.error) || 'Error al mover de grupo');
-    window.showToast(`${persona.nombre} pasó al Grupo ${grupoDestino}`, 'success');
+    window.showToast(grupoDestino
+      ? `${persona.nombre} pasó al Grupo ${grupoDestino}`
+      : `${persona.nombre} quedó sin grupo (pendiente de asignar)`, 'success');
   } catch (err){
     console.error('moverPersonaDeGrupo', err);
     persona.grupo = grupoAnterior;

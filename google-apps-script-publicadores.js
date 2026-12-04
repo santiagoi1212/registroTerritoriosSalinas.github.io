@@ -779,9 +779,11 @@ function marcarDatosPersonalesEnPublicadores_(nombre) {
 // ===================================================================
 function cambiarGrupoPublicador(data) {
   const nombre = data.nombre;
-  const grupo = data.grupo;
+  // sinGrupo: true lo saca de su grupo (celda "Grupo" vacía) y queda
+  // pendiente de asignar en "Organizar grupos".
+  const grupo = data.sinGrupo === true ? "" : data.grupo;
   if (!nombre) return { ok: false, error: "Falta el nombre" };
-  if (!grupo && grupo !== 0) return { ok: false, error: "Falta el grupo destino" };
+  if (!grupo && grupo !== 0 && data.sinGrupo !== true) return { ok: false, error: "Falta el grupo destino" };
 
   const sheet = getPublicadoresSheet_();
   const cols = getHeaderMap_(sheet);
@@ -885,10 +887,12 @@ function cambiarUsoDatosPublicador(data) {
 // ===================================================================
 function agregarPublicador(data) {
   const nombre = String(data.nombre || "").trim();
-  const grupo = data.grupo;
+  // sinGrupo: true lo da de alta sin grupo (queda pendiente de asignar en
+  // "Organizar grupos").
+  const grupo = data.sinGrupo === true ? "" : data.grupo;
   const sexo = String(data.sexo || "").trim();
   if (!nombre) return { ok: false, error: "Falta el nombre" };
-  if (!grupo && grupo !== 0) return { ok: false, error: "Falta el grupo" };
+  if (!grupo && grupo !== 0 && data.sinGrupo !== true) return { ok: false, error: "Falta el grupo" };
 
   const sheet = getPublicadoresSheet_();
   const cols = getHeaderMap_(sheet);
