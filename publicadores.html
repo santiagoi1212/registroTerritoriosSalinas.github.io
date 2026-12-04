@@ -418,11 +418,12 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
           <label for="nuevo-usuario-apellido">Apellido</label>
           <input id="nuevo-usuario-apellido" class="form-input" type="text" style="width:100%; margin-bottom:14px;">
           <label for="nuevo-usuario-role">Rol</label>
-          <input id="nuevo-usuario-role" class="form-input" type="text" list="lista-roles" placeholder="admin / capitan / publicador" style="width:100%; margin-bottom:16px;">
+          <input id="nuevo-usuario-role" class="form-input" type="text" list="lista-roles" placeholder="admin / capitan / publicador / territorios" style="width:100%; margin-bottom:16px;">
           <datalist id="lista-roles">
             <option value="admin"></option>
             <option value="capitan"></option>
             <option value="publicador"></option>
+            <option value="territorios">territorios (solo el Mapa de Territorios)</option>
           </datalist>
           <div style="display:flex; gap:8px;">
             <button id="btnConfirmarAgregarUsuario" class="btn-primary" type="button" style="flex:1;">Guardar</button>

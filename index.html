@@ -585,6 +585,22 @@ function initialsFrom(name){
   return (parts[0][0] + (parts[1] ? parts[1][0] : '')).toUpperCase();
 }
 
+// Roles limitados: SOLO ven estas secciones (el resto ni aparece en el
+// menú). "territorios" = solo el Mapa de Territorios; al iniciar sesión se
+// abre directo. Los backends también lo exigen (Publicadores rechaza este
+// rol en todo lo que pide sesión).
+const ACCESOS_POR_ROL = {
+  territorios: ['./mapa.html'],
+};
+
+function rolNormalizado(role){ return String(role || '').trim().toLowerCase(); }
+
+function accesoPermitido(a, role){
+  const r = rolNormalizado(role);
+  if (ACCESOS_POR_ROL[r]) return ACCESOS_POR_ROL[r].includes(a.href);
+  return !a.roles || a.roles.includes(r);
+}
+
 let currentSection = null; // href de la sección embebida actualmente abierta (null = inicio)
 
 function openSection(a){
@@ -669,7 +685,9 @@ function renderSidebarNav(role){
   // Solo lo que esta persona puede ver en el menú (así un grupo que queda
   // sin ningún acceso visible, p. ej. "Otros", no aparece vacío).
   const usuarioActual = String((window.AuthApp && AuthApp.getUsername && AuthApp.getUsername()) || '').trim().toLowerCase();
-  const visibles = ACCESOS.filter(a => !a.oculto && (!a.usuarios || a.usuarios.includes(usuarioActual)));
+  const limitado = ACCESOS_POR_ROL[rolNormalizado(role)];
+  const visibles = ACCESOS.filter(a => !a.oculto && (!a.usuarios || a.usuarios.includes(usuarioActual)) &&
+    (!limitado || limitado.includes(a.href)));
   const groups = [];
   visibles.forEach(a => {
     let g = groups.find(g => g.name === a.group);
@@ -686,7 +704,7 @@ function renderSidebarNav(role){
     groupEl.appendChild(titleEl);
 
     g.items.forEach(a => {
-      const allowed = !a.roles || a.roles.includes(role);
+      const allowed = accesoPermitido(a, role);
       const el = document.createElement('a');
       el.href = allowed ? a.href : '#';
       el.className = 'nav-item' + (allowed ? '' : ' disabled');
@@ -802,6 +820,12 @@ function renderPortalUI(){
     const nombreMostrado = (window.AuthApp && AuthApp.getDisplayName && AuthApp.getDisplayName()) || user;
     document.getElementById('home-username').textContent = nombreMostrado;
     renderSidebarNav(role);
+    // Rol limitado con una sola sección (p. ej. "territorios"): se abre directo.
+    const limitado = ACCESOS_POR_ROL[rolNormalizado(role)];
+    if (!currentSection && limitado && limitado.length === 1){
+      const unico = ACCESOS.find(a => a.href === limitado[0]);
+      if (unico) openSection(unico);
+    }
   } else {
     sidebarUser.classList.add('auth-hidden');
   }

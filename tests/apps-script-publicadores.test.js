@@ -317,6 +317,22 @@ test("sesión: guardarDatosPersonales alcanza con cualquier usuario logueado, si
   assert.notEqual(r.codigo, "otra_persona");
 });
 
+// --- Rol "territorios": solo el Mapa de Territorios ---
+
+test("rol territorios: no entra a nada de Publicadores que pida sesión", () => {
+  const { get, postCon } = preparar();
+  const t = token("territorios", undefined, "Persona Numero 1");
+  assert.equal(get("publicadoresDetalle", { token: t }).codigo, "sin_permiso");
+  assert.equal(get("datosPersonales", { token: t, nombre: "Persona Numero 1" }).codigo, "sin_permiso", "ni siquiera los propios");
+  assert.equal(postCon(t, { action: "guardarDatosPersonales", nombre: "Persona Numero 1", direccion: "x" }).codigo, "sin_permiso");
+  assert.equal(postCon(token("Territorios"), { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "5" }).codigo, "sin_permiso");
+});
+
+test("rol territorios: la lista abierta del formulario de informes sigue igual", () => {
+  const { get } = preparar();
+  assert.equal(get("publicadores", { token: token("territorios") }).status, "ok");
+});
+
 // --- S4: un publicador solo ve y guarda sus propios datos personales ---
 
 test("S4: un publicador no puede leer los datos personales de otro", () => {

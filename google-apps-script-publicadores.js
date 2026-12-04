@@ -195,7 +195,12 @@ function invalidarCacheDetalle_() {
 // ===================================================================
 const ROLES_EDICION = ["admin", "capitan"];
 const ROLES_SOLO_ADMIN = ["admin"];
-const CUALQUIER_ROL = null; // cualquier usuario logueado
+const CUALQUIER_ROL = null; // cualquier usuario logueado, salvo los de ROLES_SIN_PUBLICADORES
+
+// Roles limitados a otras secciones del portal: no entran a nada de
+// Publicadores que pida sesión, aunque la acción sea "cualquier usuario".
+// "territorios" = solo el Mapa de Territorios (ACCESOS_POR_ROL en index.html).
+const ROLES_SIN_PUBLICADORES = ["territorios"];
 
 // Rol mínimo por acción de doPost (JSON). Una acción que no está acá se
 // rechaza (rol "admin" por las dudas) antes de llegar al switch.
@@ -258,7 +263,7 @@ function verificarSesion_(token, roles) {
   }
 
   const rol = String(datos.r || "").trim().toLowerCase();
-  if (roles && roles.indexOf(rol) === -1) {
+  if ((roles && roles.indexOf(rol) === -1) || (!roles && ROLES_SIN_PUBLICADORES.indexOf(rol) !== -1)) {
     return { ok: false, codigo: "sin_permiso", error: "Tu usuario no tiene permiso para esta acción." };
   }
   return { ok: true, usuario: String(datos.u || ""), rol: rol, nombre: String(datos.n || "") };

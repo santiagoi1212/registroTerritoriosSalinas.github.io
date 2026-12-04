@@ -46,7 +46,21 @@ puede usar cualquiera.
 | Traslado | `traslado.html` | todos | Traslado |
 
 El menú de `index.html` y `app-auth.js` ocultan secciones según el rol, pero
-eso es solo **en el navegador**. Lo que de verdad frena es el backend:
+eso es solo **en el navegador**. Lo que de verdad frena es el backend.
+
+### Roles
+
+| Rol | Qué ve |
+|---|---|
+| `admin` | Todo |
+| `capitan` | Todo menos Administradores |
+| `publicador` | Las secciones sin candado (Mapa, Datos personales propios, Informes por grupo, Informe de predicación) |
+| `territorios` | **Solo el Mapa de Territorios**, que se abre directo al iniciar sesión. Puede registrar manzanas; borrar y asignar personales siguen siendo de admin. Publicadores le rechaza todo lo que pide sesión. |
+
+El rol se pone en *Administradores* (`publicadores.html?vista=usuarios`).
+Para otro rol limitado: agregarlo a `ACCESOS_POR_ROL` en `index.html` (qué
+secciones ve) y, si no debe tocar Publicadores, a `ROLES_SIN_PUBLICADORES`
+en `google-apps-script-publicadores.js`.
 
 ## Sesión y permisos en los backends
 
