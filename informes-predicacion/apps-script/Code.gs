@@ -5,8 +5,10 @@
  * Qué hace:
  *   Expone un único endpoint web (doGet) con tres modos:
  *
- *   1) ?action=cache
- *      Devuelve de un solo saque el padrón (fresco) + la hoja "Cache" ya
+ *   1) ?action=cache&token=...
+ *      PIDE SESIÓN (token firmado del login; hace falta la propiedad
+ *      TOKEN_SECRET con el mismo valor que en Auth). El admin recibe todo;
+ *      los demás, solo su grupo (ver filtrarPorGrupo_). Devuelve de un solo saque el padrón (fresco) + la hoja "Cache" ya
  *      calculada (histórico de situación/horas/participación por persona
  *      y mes) + metadata de la última corrida (fecha, errores por
  *      planilla, nombres sin coincidencia). index.html usa este modo para
@@ -23,7 +25,7 @@
  *      También se puede llamar sin pasar por HTTP con un trigger diario
  *      (ver createDailyTrigger() al final del archivo).
  *
- *   3) ?id=...&gid=...  (comportamiento original, se deja por compatibilidad)
+ *   3) ?id=...&gid=...&token=...  (comportamiento original; solo admin)
  *      Devuelve el contenido crudo de una hoja puntual como JSON.
  *
  *   Las planillas NO necesitan estar compartidas públicamente: este script
@@ -146,8 +148,13 @@ var MONTHS_ = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
 function doGet(e) {
   var params = (e && e.parameter) || {};
 
-  if (params.action === 'cache') return handleCacheRequest_();
+  if (params.action === 'cache') return handleCacheRequest_(params);
   if (params.action === 'recompute') return handleRecomputeRequest_(params);
+
+  // Modo crudo: trae hojas enteras sin filtrar. Solo admin.
+  var sesionCruda = verificarSesion_(params.token);
+  if (!sesionCruda.ok) return jsonOutput({ error: sesionCruda.error, codigo: sesionCruda.codigo });
+  if (sesionCruda.rol !== 'admin') return jsonOutput({ error: 'Solo el admin puede leer las planillas crudas.', codigo: 'sin_permiso' });
 
   // ---- Modo crudo original (?id=&gid=), se deja por compatibilidad ----
   var id = params.id;
@@ -273,20 +280,112 @@ function recalcularSiHayInformesNuevos_() {
   }
 }
 
-function handleCacheRequest_() {
+/* ======================= Sesión (S3) ======================= */
+// Mismo token firmado que emite el login (google-apps-script-auth.js,
+// firmarTokenApi_) y verifica Publicadores: base64(JSON {u, r, n, exp}) +
+// "." + base64(HMAC-SHA256). Hace falta la propiedad del script TOKEN_SECRET
+// (Configuración del proyecto > Propiedades del script) con EXACTAMENTE el
+// mismo valor que en Auth. Sin ella se rechaza todo lo que pide sesión.
+function firmaHmac_(texto, secreto) {
+  return Utilities.base64Encode(Utilities.computeHmacSha256Signature(texto, secreto, Utilities.Charset.UTF_8));
+}
+
+function igualesSinFiltrarTiempo_(a, b) {
+  a = String(a || '');
+  b = String(b || '');
+  if (a.length !== b.length) return false;
+  var res = 0;
+  for (var i = 0; i < a.length; i++) res |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return res === 0;
+}
+
+// Devuelve { ok: true, usuario, rol, nombre } o { ok: false, codigo, error }.
+function verificarSesion_(token) {
+  var secreto = PropertiesService.getScriptProperties().getProperty('TOKEN_SECRET');
+  if (!secreto) return { ok: false, codigo: 'sin_secreto', error: 'Falta configurar TOKEN_SECRET en las Propiedades del script.' };
+  if (!token) return { ok: false, codigo: 'sin_sesion', error: 'Falta la sesión: cerrá sesión y volvé a entrar al portal.' };
+
+  var partes = String(token).split('.');
+  if (partes.length !== 2 || !partes[0] || !partes[1] ||
+      !igualesSinFiltrarTiempo_(firmaHmac_(partes[0], secreto), partes[1])) {
+    return { ok: false, codigo: 'token_invalido', error: 'Sesión inválida: volvé a iniciar sesión.' };
+  }
+  var datos;
+  try {
+    datos = JSON.parse(Utilities.newBlob(Utilities.base64Decode(partes[0])).getDataAsString('UTF-8'));
+  } catch (err) {
+    return { ok: false, codigo: 'token_invalido', error: 'Sesión inválida: volvé a iniciar sesión.' };
+  }
+  if (!datos || typeof datos.exp !== 'number' || datos.exp <= Date.now()) {
+    return { ok: false, codigo: 'sesion_vencida', error: 'Tu sesión venció: volvé a iniciar sesión.' };
+  }
+  return { ok: true, usuario: String(datos.u || ''), rol: String(datos.r || '').trim().toLowerCase(), nombre: String(datos.n || '') };
+}
+
+/* ======================= Alcance por grupo ======================= */
+// ?action=cache pide sesión. El admin recibe todo; los demás (capitán,
+// publicador) solo su grupo: el grupo en el que figuran ELLOS en el padrón,
+// buscados por el nombre y apellido de su cuenta (n del token), sin
+// importar mayúsculas, tildes ni el orden de las palabras.
+// Roles que no ven informes de nadie ("territorios" = solo el mapa).
+var ROLES_SIN_INFORMES = ['territorios'];
+
+function claveNombreSinOrden_(s) {
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().split(/\s+/).filter(Boolean).sort().join(' ');
+}
+
+function normalizarNombreInformes_(s) {
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function filtrarPorGrupo_(data, sesion) {
+  if (!data || data.error) return data;
+  var clave = claveNombreSinOrden_(sesion.nombre);
+  var roster = data.roster || [];
+  var yo = null;
+  for (var i = 0; clave && i < roster.length; i++) {
+    if (claveNombreSinOrden_(roster[i].nombre) === clave) { yo = roster[i]; break; }
+  }
+  var grupo = yo ? String(yo.grupo == null ? '' : yo.grupo).trim() : '';
+  var delGrupo = grupo ? roster.filter(function (r) { return String(r.grupo == null ? '' : r.grupo).trim() === grupo; }) : [];
+  var nombres = {};
+  delGrupo.forEach(function (r) { nombres[normalizarNombreInformes_(r.nombre)] = true; });
+  var salida = {};
+  Object.keys(data).forEach(function (k) { salida[k] = data[k]; });
+  salida.roster = delGrupo;
+  salida.rows = (data.rows || []).filter(function (r) { return nombres[normalizarNombreInformes_(r.nombre)]; });
+  salida.unmatched = []; // nombres sin coincidencia de todos los grupos: solo para el admin
+  salida.grupo = grupo;
+  salida.sinGrupo = !grupo;
+  return salida;
+}
+
+function handleCacheRequest_(params) {
+  var sesion = verificarSesion_(params && params.token);
+  if (!sesion.ok) return jsonOutput({ error: sesion.error, codigo: sesion.codigo });
+  if (ROLES_SIN_INFORMES.indexOf(sesion.rol) !== -1) {
+    return jsonOutput({ error: 'Tu usuario no tiene permiso para ver informes.', codigo: 'sin_permiso' });
+  }
+  var texto = textoRespuestaCache_();
+  if (sesion.rol === 'admin') return ContentService.createTextOutput(texto).setMimeType(ContentService.MimeType.JSON);
+  return jsonOutput(filtrarPorGrupo_(JSON.parse(texto), sesion));
+}
+
+// La respuesta completa (todos los grupos), de la caché del servidor o
+// armada desde la planilla. Se filtra DESPUÉS, así la caché es una sola.
+function textoRespuestaCache_() {
   recalcularSiHayInformesNuevos_();
   var cache = CacheService.getScriptCache();
   var guardado = null;
   try { guardado = leerDeCacheGrande_(cache, CACHE_KEY_RESPUESTA); } catch (e) { /* caché dañada: se rearma */ }
-  if (guardado) {
-    return ContentService.createTextOutput(guardado).setMimeType(ContentService.MimeType.JSON);
-  }
-  var salida = armarRespuestaCache_();
+  if (guardado) return guardado;
+  var texto = armarRespuestaCache_().getContent();
   try {
-    var texto = salida.getContent();
     if (!JSON.parse(texto).error) guardarEnCacheGrande_(cache, CACHE_KEY_RESPUESTA, texto, CACHE_SEGUNDOS_RESPUESTA);
   } catch (e) { /* error al guardar: se sirve igual, sin cachear */ }
-  return salida;
+  return texto;
 }
 
 function armarRespuestaCache_() {

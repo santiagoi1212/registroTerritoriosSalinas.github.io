@@ -204,7 +204,7 @@
     if (window.InformesCache) return window.InformesCache.obtener(apiUrl, { forzar });
     const separador = apiUrl.includes("?") ? "&" : "?";
     return conReintento_(async () => {
-      const res = await fetch(apiUrl + separador + "action=cache&t=" + Date.now(), { cache: "no-store" });
+      const res = await fetch(apiUrl + separador + "action=cache&token=" + encodeURIComponent(tokenApi() || "") + "&t=" + Date.now(), { cache: "no-store" });
       if (!res.ok) throw new Error("HTTP " + res.status);
       return res.json();
     });
@@ -321,12 +321,20 @@
   // actualizarCachePublicadores para que la próxima carga no muestre algo
   // viejo, sin necesidad de volver a pedir todo por red.
   // ==========================
-  const CACHE_KEY = "salinas_publicadores_cache_v3"; // v3: agrega "situacionInforme"
+  // Una copia POR USUARIO (el servidor le devuelve a cada uno solo su grupo,
+  // salvo al admin). Sin sesión (tests), la clave base.
+  const CACHE_KEY_BASE = "salinas_publicadores_cache_v3"; // v3: agrega "situacionInforme"
+  function claveCache_() {
+    try {
+      const s = window.AuthApp && window.AuthApp.getSesionGuardada && window.AuthApp.getSesionGuardada();
+      return s && s.username ? CACHE_KEY_BASE + "__" + String(s.username).toLowerCase() : CACHE_KEY_BASE;
+    } catch (err) { return CACHE_KEY_BASE; }
+  }
   const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos
 
   function leerCache_() {
     try {
-      const raw = localStorage.getItem(CACHE_KEY);
+      const raw = localStorage.getItem(claveCache_());
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (!parsed || !Array.isArray(parsed.personas) || !parsed.timestamp) return null;
@@ -344,7 +352,9 @@
 
   function guardarCache_(personas) {
     try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ timestamp: Date.now(), personas }));
+      localStorage.setItem(claveCache_(), JSON.stringify({ timestamp: Date.now(), personas }));
+      // La copia sin usuario (de antes de separar por usuario) tenía todos los grupos.
+      if (claveCache_() !== CACHE_KEY_BASE) localStorage.removeItem(CACHE_KEY_BASE);
     } catch (err) {
       // localStorage lleno, bloqueado (modo privado) o inexistente: seguimos
       // sin caché, no rompe nada.
@@ -382,7 +392,7 @@
   // anota en localStorage desde cuándo se está cargando; el otro espera a
   // que aparezca la caché nueva en vez de salir a pedirla también. Si la
   // otra carga falla o tarda más de ESPERA_OTRA_MS, se pide igual.
-  const CLAVE_CARGANDO = CACHE_KEY + "_cargando";
+  const claveCargando_ = () => claveCache_() + "_cargando";
   const ESPERA_OTRA_MS = 25 * 1000;
   let cargaEnCurso_ = null;
 
@@ -395,18 +405,18 @@
         if (deOtra) return deOtra;
       }
       const mia = String(Date.now());
-      try { localStorage.setItem(CLAVE_CARGANDO, mia); } catch (err) {}
+      try { localStorage.setItem(claveCargando_(), mia); } catch (err) {}
       try {
         return await cargarDesdeRed_(cfg, forzar);
       } finally {
-        try { if (localStorage.getItem(CLAVE_CARGANDO) === mia) localStorage.removeItem(CLAVE_CARGANDO); } catch (err) {}
+        try { if (localStorage.getItem(claveCargando_()) === mia) localStorage.removeItem(claveCargando_()); } catch (err) {}
       }
     })();
     return cargaEnCurso_.finally(() => { cargaEnCurso_ = null; });
   }
 
   function leerMarcaCarga_() {
-    try { return Number(localStorage.getItem(CLAVE_CARGANDO)) || 0; } catch (err) { return 0; }
+    try { return Number(localStorage.getItem(claveCargando_())) || 0; } catch (err) { return 0; }
   }
 
   async function esperarOtraCarga_(desde) {
@@ -457,7 +467,7 @@
   }
 
   function invalidarCachePublicadores() {
-    try { localStorage.removeItem(CACHE_KEY); } catch (err) {}
+    try { localStorage.removeItem(claveCache_()); } catch (err) {}
   }
 
   // Avisa cuando OTRA pestaña/ventana del mismo navegador (misma URL de
@@ -475,7 +485,7 @@
   // servidor propio, solo Apps Script) no tiene.
   function suscribirseACambiosDeCache(callback) {
     window.addEventListener("storage", (e) => {
-      if (e.key !== CACHE_KEY) return;
+      if (e.key !== claveCache_()) return;
       if (!e.newValue) { callback(null); return; }
       try {
         const parsed = JSON.parse(e.newValue);

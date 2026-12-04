@@ -309,11 +309,11 @@
   // página no llamó a restore(), de la cookie. Lo usa datos-personales.html
   // para mostrarle a un publicador solo su propio nombre (S4).
   function getSesionGuardada(){
-    if (_state.logged) return { role: _state.role, nombreCompleto: _state.nombreCompleto };
+    if (_state.logged) return { username: _state.username, role: _state.role, nombreCompleto: _state.nombreCompleto };
     try{
       const raw = getCookie(SESSION_COOKIE);
       const d = raw ? JSON.parse(raw) : null;
-      return d ? { role: d.r || null, nombreCompleto: d.n || null } : null;
+      return d ? { username: d.u || null, role: d.r || null, nombreCompleto: d.n || null } : null;
     }catch(_){ return null; }
   }
 

@@ -372,7 +372,7 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
     </div>
 
     <div id="view-grupos" style="display:none">
-      <p class="subtitle" style="margin:0 0 16px;">Movés a alguien de un grupo a otro, lo quitás de su grupo (queda pendiente de asignar) o lo eliminás. Siempre se pide confirmación.</p>
+      <p class="subtitle" id="subtitulo-grupos" style="margin:0 0 16px;">Movés a alguien de un grupo a otro, lo quitás de su grupo (queda pendiente de asignar) o lo eliminás. Siempre se pide confirmación.</p>
       <div class="toolbar">
         <button id="btnAgregarPublicadorGrupos" class="btn-primary" type="button">+ Agregar publicador</button>
       </div>
@@ -482,6 +482,14 @@ function conToken(payload){
 // El login se hace desde el portal (index.html); esta página solo lee la
 // sesión compartida (cookie) para decidir qué mostrar, y permite cerrarla.
 const ROLES_PERMITIDOS = ['admin', 'capitan'];
+
+// Solo el admin ve y edita todos los grupos. El capitán recibe del servidor
+// solo su grupo (el que le corresponde por su nombre en la lista) y puede
+// editar a esa gente y sacarla del grupo; mover a otro grupo, asignar
+// pendientes, agregar y eliminar son del admin. El servidor lo exige igual.
+function esAdmin(){
+  return String((window.AuthApp && AuthApp.getRole && AuthApp.getRole()) || '').trim().toLowerCase() === 'admin';
+}
 let personasCache = [];
 const gruposColapsadosOrganizar = new Set();
 
@@ -651,14 +659,15 @@ function abrirModalPersona(p){
     <div class="modal-row"><span class="l">Datos Personales</span><span class="v">${window.PublicadoresApp.badge(p.datosPersonales, "", "Sí", "Pendiente")}${p.datosPersonalesFecha ? ` <span class="notas">${p.datosPersonalesFecha}</span>` : ''}${!p.datosPersonales ? ` <a class="badge badge-pend" href="./datos-personales.html?nombre=${encodeURIComponent(p.nombre)}" target="_blank" rel="noopener" style="text-decoration:none;">Completar formulario ↗</a>` : ''}</span></div>
     ${p.notas ? `<div class="modal-row"><span class="l">Notas</span><span class="v">${p.notas}</span></div>` : ''}
     ${p.datosPersonales ? `<div id="datos-personales-detalle" class="dp-detalle"></div>` : ''}
-    <div class="modal-row" style="border-top:1px solid var(--border);padding-top:14px;margin-top:4px;">
+    ${esAdmin() ? `<div class="modal-row" style="border-top:1px solid var(--border);padding-top:14px;margin-top:4px;">
       <button type="button" class="btn-eliminar-publicador" id="btn-eliminar-publicador">Eliminar publicador</button>
-    </div>
+    </div>` : ''}
   `;
   wireDocSections();
   wireEstadoSection();
   wireUsoDatosOpciones();
-  document.getElementById('btn-eliminar-publicador').addEventListener('click', eliminarPublicadorActual);
+  const btnEliminarPub = document.getElementById('btn-eliminar-publicador');
+  if (btnEliminarPub) btnEliminarPub.addEventListener('click', eliminarPublicadorActual);
   if (p.datosPersonales) cargarDatosPersonalesDetalle(p);
   modalPersonaOverlay.classList.add('open');
 }
@@ -1151,6 +1160,11 @@ async function cargarYRenderizar(opciones){
       alActualizar: pintar
     });
     pintar(personas);
+    // Capitán cuyo nombre no está en la lista: el servidor no le manda a nadie.
+    if (!esAdmin() && !personas.length){
+      avisoEl.style.display = 'block';
+      avisoEl.textContent = 'No encontramos tu nombre en la lista de publicadores, así que no sabemos cuál es tu grupo. Pedile al admin que revise que el nombre y apellido de tu cuenta coincidan con los de la lista.';
+    }
   } catch (err){
     console.error(err);
     document.getElementById('tablas').innerHTML = `<p class="muted">No se pudo cargar la planilla de publicadores.</p>`;
@@ -1505,6 +1519,10 @@ function renderOrganizarGrupos(){
   });
 
   // "Sin grupo" va primero: son los que quedaron pendientes de asignar.
+  const admin = esAdmin();
+  // El capitán no ve "Pendientes de asignar" (los asigna el admin); si acaba
+  // de sacar a alguien de su grupo, deja de verlo.
+  if (!admin) porGrupo.delete('Sin grupo');
   const grupos = Array.from(porGrupo.keys()).sort((a, b) => {
     if (a === 'Sin grupo') return -1;
     if (b === 'Sin grupo') return 1;
@@ -1523,10 +1541,10 @@ function renderOrganizarGrupos(){
       return `
         <div class="persona-mover" data-idx="${p.__idx}">
           <span class="p-nombre">${p.nombre}</span>
-          <select class="form-input sel-grupo-destino">${opciones || '<option value="">No hay otro grupo</option>'}</select>
-          <button type="button" class="btn-mover">${esSinGrupo ? 'Asignar' : 'Mover'}</button>
+          ${admin ? `<select class="form-input sel-grupo-destino">${opciones || '<option value="">No hay otro grupo</option>'}</select>
+          <button type="button" class="btn-mover btn-mover-grupo">${esSinGrupo ? 'Asignar' : 'Mover'}</button>` : ''}
           ${esSinGrupo ? '' : '<button type="button" class="btn-mover btn-quitar-grupo" title="Lo saca del grupo y queda pendiente de asignar">Quitar del grupo</button>'}
-          <button type="button" class="btn-mover btn-eliminar-org" title="Borra su fila de la planilla">Eliminar</button>
+          ${admin ? '<button type="button" class="btn-mover btn-eliminar-org" title="Borra su fila de la planilla">Eliminar</button>' : ''}
         </div>
       `;
     }).join('');
@@ -1559,9 +1577,9 @@ function renderOrganizarGrupos(){
   cont.querySelectorAll('.persona-mover').forEach(fila => {
     const persona = personasCache[Number(fila.dataset.idx)];
     const sel = fila.querySelector('.sel-grupo-destino');
-    const btn = fila.querySelector('.btn-mover');
+    const btn = fila.querySelector('.btn-mover-grupo');
 
-    btn.addEventListener('click', async () => {
+    if (btn) btn.addEventListener('click', async () => {
       const destino = sel.value;
       if (!destino) return;
       const pregunta = persona.grupo
@@ -1573,11 +1591,13 @@ function renderOrganizarGrupos(){
 
     const btnQuitar = fila.querySelector('.btn-quitar-grupo');
     if (btnQuitar) btnQuitar.addEventListener('click', async () => {
-      if (!confirm(`¿Quitar a ${persona.nombre} del Grupo ${persona.grupo}? Queda en "Pendientes de asignar grupo" hasta que lo asignes a otro.`)) return;
+      const despues = esAdmin() ? 'hasta que lo asignes a otro' : 'hasta que el admin lo asigne a otro';
+      if (!confirm(`¿Quitar a ${persona.nombre} del Grupo ${persona.grupo}? Queda en "Pendientes de asignar grupo" ${despues}.`)) return;
       await moverPersonaDeGrupo(persona, '', btnQuitar);
     });
 
-    fila.querySelector('.btn-eliminar-org').addEventListener('click', () => eliminarPublicador(persona));
+    const btnEliminar = fila.querySelector('.btn-eliminar-org');
+    if (btnEliminar) btnEliminar.addEventListener('click', () => eliminarPublicador(persona));
   });
 }
 
@@ -1644,6 +1664,12 @@ async function refrescarVista(){
     ? 'La sección Administradores es solo para el usuario sinchausti.'
     : 'Esta sección es solo para administración / capitanes.';
   document.getElementById('contenido').style.display  = permitido ? 'block' : 'none';
+  ['btnAgregarPublicador', 'btnAgregarPublicadorGrupos'].forEach(id => {
+    document.getElementById(id).style.display = esAdmin() ? '' : 'none';
+  });
+  document.getElementById('subtitulo-grupos').textContent = esAdmin()
+    ? 'Movés a alguien de un grupo a otro, lo quitás de su grupo (queda pendiente de asignar) o lo eliminás. Siempre se pide confirmación.'
+    : 'Ves tu grupo. Podés quitar a alguien del grupo (queda pendiente y el admin lo asigna a otro). Para sumar gente o moverla a otro grupo, hablá con el admin.';
 
   if (permitido) await cargarYRenderizar();
 }

@@ -240,10 +240,14 @@
     }
     try {
       datos = await traer(function (nuevos) { datos = reducir(nuevos); pintar(); });
+      if (!datos.roster.length) {
+        document.getElementById('salida').innerHTML = '<div class="estado-carga">' + window.InformesCache.AVISO_SIN_GRUPO + '</div>';
+        return;
+      }
       pintar();
     } catch (err) {
       console.error(err);
-      if (!datos) document.getElementById('salida').innerHTML = '<div class="estado-carga">No se pudieron cargar los datos. Probá de nuevo en un rato.</div>';
+      if (!datos) document.getElementById('salida').innerHTML = '<div class="estado-carga">' + window.InformesCache.mensajeError(err) + '</div>';
     }
   });
 })();

@@ -709,11 +709,15 @@
     // Lo guardado se muestra al instante; si está vencido se actualiza de fondo.
     try {
       datos = await traer(function (nuevos) { datos = reducir(nuevos); pintar(); });
+      if (!datos.roster.length) {
+        document.getElementById('contenido').innerHTML = '<div class="estado">' + window.InformesCache.AVISO_SIN_GRUPO + '</div>';
+        return;
+      }
       pintar();
     } catch (err) {
       console.error(err);
       if (!datos) {
-        document.getElementById('contenido').innerHTML = '<div class="estado">No se pudieron cargar los datos. Probá de nuevo en un rato.</div>';
+        document.getElementById('contenido').innerHTML = '<div class="estado">' + window.InformesCache.mensajeError(err) + '</div>';
       }
     }
   })();

@@ -21,6 +21,7 @@ const { crearEntorno, cargarScript, leerRespuesta, LIMITE_CACHE_BYTES } = requir
 const { PROPIEDADES_PRUEBA, tokenFirmado } = require("./helpers/sesion-falsa");
 // publicadoresDetalle exige sesión: un token válido de admin (el reloj del
 // simulador arranca en 1.8e12 ms).
+const TOKEN_ADMIN = tokenFirmado({ exp: 1_900_000_000_000 });
 const PEDIDO_DETALLE = { parameter: { action: "publicadoresDetalle", token: tokenFirmado({ exp: 1_900_000_000_000 }) } };
 
 const GAS_PUBLICADORES = path.join(__dirname, "..", "google-apps-script-publicadores.js");
@@ -208,10 +209,10 @@ function entornoInformes(personas, meses, opciones) {
   }
   const entorno = crearEntorno(
     { [ID_PLANILLA]: { ["Publicadores#" + GID_PADRON]: padron, Cache: cache, Respuestas: [["Fecha"]] } },
-    { propiedades: { RESPUESTAS_FIRMA: "1|" } } // sin informes nuevos: no recalcula
+    { propiedades: Object.assign({ RESPUESTAS_FIRMA: "1|" }, PROPIEDADES_PRUEBA) } // sin informes nuevos: no recalcula
   );
   const gas = cargarScript(GAS_INFORMES, entorno, ["doGet"]);
-  const pedir = () => gas.doGet({ parameter: { action: "cache" } });
+  const pedir = (token) => gas.doGet({ parameter: { action: "cache", token: token || TOKEN_ADMIN } });
   return { entorno, pedir };
 }
 
@@ -280,4 +281,52 @@ test("?action=cache: recalcular invalida la respuesta guardada", () => {
   entorno.reiniciarContadores();
   pedir();
   assert.ok(entorno.contadores.lecturas > 0);
+});
+
+// --- Informes: sesión y alcance por grupo ---
+
+const tokenDe = (rol, nombre) => tokenFirmado({ rol, nombre: nombre || "", exp: 1_900_000_000_000 });
+
+test("?action=cache sin sesión (o con rol territorios) se rechaza y no lee la planilla", () => {
+  const { entorno, pedir } = entornoInformes(20, 6);
+  entorno.reiniciarContadores();
+  const sin = leerRespuesta(pedir("basura"));
+  assert.equal(sin.codigo, "token_invalido");
+  assert.equal(leerRespuesta(pedir(tokenDe("territorios", "Nombre Apellido 1"))).codigo, "sin_permiso");
+  assert.equal(entorno.contadores.lecturas, 0);
+});
+
+test("?action=cache: el capitán recibe solo el padrón y los informes de su grupo", () => {
+  const { pedir } = entornoInformes(40, 6);
+  // "Nombre Apellido i" está en el grupo (i % 8) + 1: la 1 está en el 2.
+  const r = leerRespuesta(pedir(tokenDe("capitan", "apellido 1 NOMBRE")));
+  assert.equal(r.grupo, "2");
+  assert.equal(r.roster.length, 5);
+  assert.ok(r.roster.every(p => String(p.grupo) === "2"));
+  assert.equal(r.rows.length, 5 * 6);
+  assert.ok(r.rows.every(f => String(f.grupo) === "2"));
+  assert.deepEqual(r.unmatched, []);
+});
+
+test("?action=cache: el publicador también ve solo su grupo; el admin, todo", () => {
+  const { pedir } = entornoInformes(40, 6);
+  assert.equal(leerRespuesta(pedir(tokenDe("publicador", "Nombre Apellido 3"))).roster.length, 5);
+  assert.equal(leerRespuesta(pedir()).roster.length, 40);
+});
+
+test("?action=cache: si el nombre de la cuenta no está en el padrón, no ve a nadie y se avisa", () => {
+  const { pedir } = entornoInformes(20, 6);
+  const r = leerRespuesta(pedir(tokenDe("capitan", "Alguien Desconocido")));
+  assert.equal(r.sinGrupo, true);
+  assert.deepEqual(r.roster, []);
+  assert.deepEqual(r.rows, []);
+});
+
+test("?action=cache: capitanes de distintos grupos comparten la misma caché del servidor", () => {
+  const { entorno, pedir } = entornoInformes(40, 6);
+  pedir(tokenDe("capitan", "Nombre Apellido 1"));
+  entorno.reiniciarContadores();
+  pedir(tokenDe("capitan", "Nombre Apellido 2"));
+  pedir();
+  assert.equal(entorno.contadores.lecturas, 0);
 });

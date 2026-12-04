@@ -213,7 +213,7 @@ const ROLES_POR_ACCION = {
   renombrarPublicador: ROLES_EDICION,
   cambiarEstado: ROLES_EDICION,
   cambiarUsoDatos: ROLES_EDICION,
-  agregarPublicador: ROLES_EDICION,
+  agregarPublicador: ROLES_SOLO_ADMIN,             // un capitán no suma gente: se lo pide al admin
   eliminarPublicador: ROLES_SOLO_ADMIN,
   importarRespuestas: ROLES_SOLO_ADMIN,           // "Cerrar mes" en informes-predicacion/grupo.html
   eliminarRespuestasDePersona: ROLES_SOLO_ADMIN,
@@ -278,11 +278,47 @@ function claveNombreSinOrden_(s) {
   return normalizarNombre_(s).split(" ").filter(Boolean).sort().join(" ");
 }
 
-function puedeVerDatosDe_(auth, nombre) {
-  if (ROLES_EDICION.indexOf(auth.rol) !== -1) return true;
-  const propio = claveNombreSinOrden_(auth.nombre);
-  return !!propio && propio === claveNombreSinOrden_(nombre);
+// Alcance por grupo: el admin ve todo; los demás (capitán, publicador) solo
+// el grupo en el que figuran ELLOS en la pestaña Publicadores, buscados por
+// el nombre y apellido de su cuenta. "" = no se encontró (no ve a nadie).
+// Usa la lista de detalle cacheada, así que no suma lecturas de planilla.
+function grupoDeSesion_(auth) {
+  if (auth.rol === "admin") return null;
+  const clave = claveNombreSinOrden_(auth.nombre);
+  if (!clave) return "";
+  const yo = obtenerPublicadoresDetalleConCache_().find(p => claveNombreSinOrden_(p.Nombre) === clave);
+  return yo ? String(yo.Grupo || "").trim() : "";
 }
+
+function grupoDePersona_(nombre) {
+  const clave = normalizarNombre_(nombre);
+  const p = obtenerPublicadoresDetalleConCache_().find(x => normalizarNombre_(x.Nombre) === clave);
+  return p ? String(p.Grupo || "").trim() : null;
+}
+
+function esDeSuGrupo_(auth, nombre) {
+  const g = grupoDeSesion_(auth);
+  if (g === null) return true;
+  return !!g && grupoDePersona_(nombre) === g;
+}
+
+function puedeVerDatosDe_(auth, nombre) {
+  if (auth.rol === "admin") return true;
+  const propio = claveNombreSinOrden_(auth.nombre);
+  if (propio && propio === claveNombreSinOrden_(nombre)) return true;
+  return auth.rol === "capitan" && esDeSuGrupo_(auth, nombre);
+}
+
+// Acciones de edición sobre UNA persona (data.nombre): un capitán solo las
+// puede hacer sobre gente de su grupo.
+const ACCIONES_SOBRE_PERSONA = ["subirDocumento", "borrarDocumento", "actualizarDatosPersonalesAdmin",
+  "cambiarGrupo", "renombrarPublicador", "cambiarEstado", "cambiarUsoDatos"];
+
+const RECHAZO_OTRO_GRUPO = {
+  ok: false,
+  codigo: "otro_grupo",
+  error: "Solo podés editar a la gente de tu grupo. Para otros cambios, hablá con el admin.",
+};
 
 const RECHAZO_OTRA_PERSONA = {
   ok: false,
@@ -296,7 +332,7 @@ function leerPedidoPost_(e) {
   if (e && e.postData && (e.postData.type === "application/json" || e.postData.type === "text/plain")) {
     try {
       const data = JSON.parse(e.postData.contents);
-      return { tipo: "json", accion: String(data.action || ""), token: data.token, nombre: data.nombre };
+      return { tipo: "json", accion: String(data.action || ""), token: data.token, nombre: data.nombre, datos: data };
     } catch (err) {
       // no era JSON: lo trata el flujo de informes (FormData)
     }
@@ -314,8 +350,15 @@ function autorizarPost_(e) {
     ? ROLES_POR_ACCION[pedido.accion]
     : ROLES_SOLO_ADMIN;
   const auth = verificarSesion_(pedido.token, roles);
-  if (auth.ok && pedido.accion === "guardarDatosPersonales" && !puedeVerDatosDe_(auth, pedido.nombre)) {
+  if (!auth.ok) return auth;
+  if (pedido.accion === "guardarDatosPersonales" && !puedeVerDatosDe_(auth, pedido.nombre)) {
     return RECHAZO_OTRA_PERSONA;
+  }
+  if (auth.rol !== "admin" && ACCIONES_SOBRE_PERSONA.indexOf(pedido.accion) !== -1) {
+    if (!esDeSuGrupo_(auth, pedido.nombre)) return RECHAZO_OTRO_GRUPO;
+    // Mover a otro grupo es del admin; el capitán solo puede sacar de su
+    // grupo (queda pendiente de asignar).
+    if (pedido.accion === "cambiarGrupo" && !(pedido.datos && pedido.datos.sinGrupo === true)) return RECHAZO_OTRO_GRUPO;
   }
   return auth;
 }
@@ -415,7 +458,17 @@ function doGet(e) {
       // Trae Estado, Notas y los links de Drive a los DPA: solo logueados.
       const auth = verificarSesion_(e.parameter.token, CUALQUIER_ROL);
       if (!auth.ok) return respuestaRechazo_(auth);
-      return respuesta({ status: "ok", publicadores: obtenerPublicadoresDetalleConCache_() });
+      // Admin: todos. Los demás: solo su grupo (sinGrupo: no se encontró su
+      // nombre en la lista, así el sitio puede avisar en vez de mostrar vacío).
+      const grupo = grupoDeSesion_(auth);
+      const todos = obtenerPublicadoresDetalleConCache_();
+      if (grupo === null) return respuesta({ status: "ok", publicadores: todos });
+      return respuesta({
+        status: "ok",
+        grupo: grupo,
+        sinGrupo: !grupo,
+        publicadores: grupo ? todos.filter(p => String(p.Grupo || "").trim() === grupo) : [],
+      });
     }
     if (e.parameter.action === "datosPersonales") {
       // Datos de salud, dirección y teléfonos: admin/capitán, o la persona misma (S4).

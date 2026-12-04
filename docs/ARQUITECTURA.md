@@ -52,10 +52,18 @@ eso es solo **en el navegador**. Lo que de verdad frena es el backend.
 
 | Rol | Qué ve |
 |---|---|
-| `admin` | Todo |
-| `capitan` | Todo menos Administradores |
-| `publicador` | Las secciones sin candado (Mapa, Datos personales propios, Informes por grupo, Informe de predicación) |
+| `admin` | Todo, de todos los grupos |
+| `capitan` | Las secciones de administración, pero **solo de su grupo**: Publicadores, Organizar grupos (puede sacar a alguien del grupo; mover, asignar, agregar y eliminar son del admin), Estadísticas, Informes, Inactivos y datos personales de su grupo |
+| `publicador` | Las secciones sin candado: Mapa, sus propios datos personales, Informes por grupo (solo el suyo), Informe de predicación |
 | `territorios` | **Solo el Mapa de Territorios**, que se abre directo al iniciar sesión. Puede registrar manzanas; borrar y asignar personales siguen siendo de admin. Publicadores le rechaza todo lo que pide sesión. |
+
+**El grupo de cada uno sale de su nombre**: el nombre y apellido de su
+cuenta de login (viaja firmado en el token) se busca en la lista de
+Publicadores, sin importar mayúsculas, tildes ni orden de las palabras, y se
+toma ese grupo. Si no aparece, no ve a nadie y la pantalla lo avisa. Lo
+filtran **los servidores** (Publicadores en `publicadoresDetalle`, datos
+personales y cada edición; Informes en `?action=cache`), así que no alcanza
+con tocar el navegador. Las cachés del navegador son una por usuario.
 
 El rol se pone en *Administradores* (`publicadores.html?vista=usuarios`).
 Para otro rol limitado: agregarlo a `ACCESOS_POR_ROL` en `index.html` (qué
@@ -85,10 +93,14 @@ en `google-apps-script-publicadores.js`.
 - **Territorios** pide sesión para toda escritura y admin (según el token)
   para borrar y asignar personales. **Traslado** pide sesión para modificar
   y borrar; anotarse queda abierto. Leer sigue abierto en los dos (S3).
+- **Informes** (`informes-predicacion/apps-script/Code.gs`) pide sesión en
+  `?action=cache` (admin: todo; los demás: su grupo; `territorios`: nada) y
+  en el modo crudo `?id=&gid=` (solo admin). "Informes por grupo" ya no se
+  puede ver sin iniciar sesión.
 - Votaciones todavía **no** pide sesión.
 
 `TOKEN_SECRET` va en *Configuración del proyecto → Propiedades del script*
-de **cuatro** proyectos (Auth, Publicadores, Territorios y Traslado) con el
+de **cinco** proyectos (Auth, Publicadores, Informes, Territorios y Traslado) con el
 mismo valor; nunca en el código.
 
 ## Archivos principales

@@ -303,10 +303,81 @@ test("sesión: rol insuficiente", () => {
 
 test("sesión: token válido con el rol justo pasa", () => {
   const { postCon, hoja } = preparar();
-  assert.equal(postCon(token("capitan"), { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "5" }).ok, true);
-  assert.equal(postCon(token("Capitan"), { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "4" }).ok, true, "el rol no distingue mayúsculas");
+  assert.equal(postCon(token("admin"), { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "5" }).ok, true);
+  assert.equal(postCon(token("Admin"), { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "4" }).ok, true, "el rol no distingue mayúsculas");
   assert.equal(postCon(token("admin"), { action: "eliminarPublicador", nombre: "Persona Numero 3" }).ok, true);
   assert.equal(hoja()._datos.length, 3);
+});
+
+// --- Capitán: solo su grupo ---
+// En publicadores(n), "Persona Numero i" está en el grupo (i % 5) + 1:
+// con 7 personas, el grupo 2 tiene a la 1 y la 6; el 3, a la 2 y la 7.
+
+const capitanDe = (nombre) => token("capitan", undefined, nombre);
+
+test("capitán: publicadoresDetalle trae solo su grupo; admin, todos", () => {
+  const { get } = preparar({ publicadores: publicadores(7) });
+  const r = get("publicadoresDetalle", { token: capitanDe("Persona Numero 1") });
+  assert.equal(r.grupo, "2");
+  assert.deepEqual(r.publicadores.map(p => p.Nombre).sort(), ["Persona Numero 1", "Persona Numero 6"]);
+  assert.equal(get("publicadoresDetalle", { token: token("admin") }).publicadores.length, 7);
+});
+
+test("capitán cuyo nombre no está en la lista: no ve a nadie y se avisa", () => {
+  const { get } = preparar();
+  for (const t of [capitanDe("Nadie Conocido"), token("capitan")]) {
+    const r = get("publicadoresDetalle", { token: t });
+    assert.equal(r.status, "ok");
+    assert.equal(r.sinGrupo, true);
+    assert.deepEqual(r.publicadores, []);
+  }
+});
+
+test("publicador: publicadoresDetalle trae solo su grupo", () => {
+  const { get } = preparar({ publicadores: publicadores(7) });
+  const r = get("publicadoresDetalle", { token: token("publicador", undefined, "Persona Numero 2") });
+  assert.deepEqual(r.publicadores.map(p => p.Nombre).sort(), ["Persona Numero 2", "Persona Numero 7"]);
+});
+
+test("capitán: edita a la gente de su grupo, no la de otros", () => {
+  const { postCon } = preparar({ publicadores: publicadores(7) });
+  const t = capitanDe("Persona Numero 1");
+  assert.equal(postCon(t, { action: "cambiarEstado", nombre: "Persona Numero 6", estado: "Publicador" }).codigo, undefined, "mismo grupo");
+  for (const cuerpo of [
+    { action: "cambiarEstado", nombre: "Persona Numero 2", estado: "Publicador" },
+    { action: "renombrarPublicador", nombre: "Persona Numero 2", nuevoNombre: "Otro" },
+    { action: "borrarDocumento", nombre: "Persona Numero 2", tipo: "DPA" },
+    { action: "cambiarUsoDatos", nombre: "Persona Numero 2", valor: "Si" },
+    { action: "actualizarDatosPersonalesAdmin", nombre: "Persona Numero 2" },
+    { action: "cambiarGrupo", nombre: "Persona Numero 2", sinGrupo: true },
+  ]) {
+    assert.equal(postCon(t, cuerpo).codigo, "otro_grupo", cuerpo.action);
+  }
+});
+
+test("capitán: puede sacar a alguien de su grupo, pero no moverlo a otro grupo", () => {
+  const { postCon, hoja } = preparar({ publicadores: publicadores(7) });
+  const t = capitanDe("Persona Numero 1");
+  assert.equal(postCon(t, { action: "cambiarGrupo", nombre: "Persona Numero 6", grupo: "4" }).codigo, "otro_grupo");
+  const r = postCon(t, { action: "cambiarGrupo", nombre: "Persona Numero 6", sinGrupo: true });
+  assert.equal(r.ok, true, r.error);
+  const fila = hoja()._datos.find(f => f[1] === "Persona Numero 6");
+  assert.equal(String(fila[0]), "", "queda pendiente de asignar");
+});
+
+test("capitán: agregar y eliminar publicadores son del admin", () => {
+  const { postCon } = preparar();
+  const t = capitanDe("Persona Numero 1");
+  assert.equal(postCon(t, { action: "agregarPublicador", nombre: "Nuevo", grupo: "2" }).codigo, "sin_permiso");
+  assert.equal(postCon(t, { action: "eliminarPublicador", nombre: "Persona Numero 1" }).codigo, "sin_permiso");
+  assert.equal(postCon(token("admin"), { action: "agregarPublicador", nombre: "Nuevo", grupo: "2" }).ok, true);
+});
+
+test("capitán: datos personales solo de su grupo", () => {
+  const { get } = preparar({ publicadores: publicadores(7) });
+  const t = capitanDe("Persona Numero 1");
+  assert.equal(get("datosPersonales", { token: t, nombre: "Persona Numero 6" }).codigo, undefined);
+  assert.equal(get("datosPersonales", { token: t, nombre: "Persona Numero 2" }).codigo, "otra_persona");
 });
 
 test("sesión: guardarDatosPersonales alcanza con cualquier usuario logueado, si son sus datos", () => {
@@ -357,12 +428,10 @@ test("S4: cuenta sin nombre (o token viejo sin n) no ve datos de nadie", () => {
   assert.equal(get("datosPersonales", { token: token("publicador"), nombre: "" }).codigo, "otra_persona");
 });
 
-test("S4: admin y capitán ven y guardan los datos de cualquiera", () => {
+test("S4: el admin ve y guarda los datos de cualquiera", () => {
   const { get, postCon } = preparar();
-  for (const rol of ["admin", "capitan"]) {
-    assert.equal(get("datosPersonales", { token: token(rol), nombre: "Persona Numero 2" }).codigo, undefined, rol);
-    assert.notEqual(postCon(token(rol), { action: "guardarDatosPersonales", nombre: "Persona Numero 2", direccion: "x" }).codigo, "otra_persona", rol);
-  }
+  assert.equal(get("datosPersonales", { token: token("admin"), nombre: "Persona Numero 2" }).codigo, undefined);
+  assert.notEqual(postCon(token("admin"), { action: "guardarDatosPersonales", nombre: "Persona Numero 2", direccion: "x" }).codigo, "otra_persona");
 });
 
 test("S4: un publicador no puede guardar datos personales a nombre de otro (y no se escribe nada)", () => {
@@ -406,14 +475,14 @@ test("sesión: sin TOKEN_SECRET configurado se rechaza todo (no queda abierto po
 test("sesión: el token que firma el login (google-apps-script-auth.js) lo acepta Publicadores", () => {
   const { entorno, postCon } = preparar();
   const auth = cargarScript(ARCHIVO_AUTH, entorno, ["firmarTokenApi_", "API_TOKEN_HORAS"]);
-  const t = auth.firmarTokenApi_("capitan1", "capitan");
+  const t = auth.firmarTokenApi_("capitan1", "capitan", "Persona Numero 1");
   assert.ok(t, "con TOKEN_SECRET cargado, el login emite apiToken");
-  assert.equal(t, tokenFirmado({ usuario: "capitan1", rol: "capitan", exp: AHORA + auth.API_TOKEN_HORAS * UNA_HORA }),
+  assert.equal(t, tokenFirmado({ usuario: "capitan1", rol: "capitan", nombre: "Persona Numero 1", exp: AHORA + auth.API_TOKEN_HORAS * UNA_HORA }),
     "mismo formato que el helper de los tests");
-  assert.equal(postCon(t, { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "5" }).ok, true);
+  assert.equal(postCon(t, { action: "cambiarEstado", nombre: "Persona Numero 1", estado: "Publicador" }).ok, true);
   assert.equal(postCon(t, { action: "eliminarPublicador", nombre: "Persona Numero 1" }).codigo, "sin_permiso");
   entorno.avanzarReloj(auth.API_TOKEN_HORAS * UNA_HORA);
-  assert.equal(postCon(t, { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "4" }).codigo, "sesion_vencida");
+  assert.equal(postCon(t, { action: "cambiarEstado", nombre: "Persona Numero 1", estado: "Publicador" }).codigo, "sesion_vencida");
 });
 
 test("sesión: sin TOKEN_SECRET el login no emite apiToken (y no se rompe)", () => {
