@@ -149,3 +149,26 @@ test("S3 Traslado: sin TOKEN_SECRET no se puede borrar (no queda abierto por olv
   assert.equal(post({ action: "delete", id: "p1", token: token("admin") }).codigo, "sin_secreto");
   assert.equal(lista().length, 1);
 });
+
+// --- D: el registro de respaldo del mapa (GET con callback = JSONP) ---
+
+test("Territorios: registrar por GET con callback responde JSONP que el mapa puede leer", () => {
+  const { getPayload, registro } = territorios();
+  const salida = getPayload(Object.assign({}, MANZANA, { token: token("publicador") }), { callback: "cb_abc123" }).getContent();
+  const m = salida.match(/^cb_abc123\((.*)\)$/);
+  assert.ok(m, salida);
+  assert.equal(JSON.parse(m[1]).ok, true);
+  assert.equal(registro().length, 3);
+});
+
+test("Territorios: un error con callback también vuelve como JSONP", () => {
+  const { getPayload } = territorios();
+  const salida = getPayload({ op: "delete_last", id: "T1-1" }, { callback: "cb_x" }).getContent();
+  assert.match(salida, /^cb_x\(.*"ok":false.*\)$/);
+});
+
+test("Territorios: un callback que no es un nombre de función se ignora (JSON plano)", () => {
+  const { gas } = territorios();
+  const salida = gas.doGet({ parameter: { read: "stats_rt", callback: "alert(1);x" } }).getContent();
+  assert.doesNotThrow(() => JSON.parse(salida));
+});

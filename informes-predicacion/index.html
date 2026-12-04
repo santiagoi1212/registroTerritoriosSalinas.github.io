@@ -70,8 +70,7 @@
     2) Incluí la librería de CDN (Chart.js) antes de ese script.
     3) Los estilos están agrupados bajo el prefijo ".pub-" / "#pub-app".
     4) Para configurar desde el portal anfitrión, definí
-       `window.PUBLICADORES_API_URL` y `window.PUBLICADORES_RECOMPUTE_TOKEN`
-       ANTES de que corra este script.
+       `window.PUBLICADORES_API_URL` ANTES de que corra este script.
 
   De dónde salen los datos (desde la versión con caché):
     Este widget YA NO lee ni matchea las 5 planillas de formulario contra el
@@ -82,9 +81,8 @@
         es lo que se usa en cada carga de pantalla / botón "Actualizar").
       - ?action=recompute&token=...: le pide al proxy que relea las 5
         planillas de formulario y regenere la caché (botón "Recalcular
-        ahora"; tarda unos segundos). Necesita PUBLICADORES_RECOMPUTE_TOKEN
-        configurado igual que RECOMPUTE_TOKEN en las Propiedades del script
-        de Code.gs.
+        ahora"; tarda unos segundos). Solo para el admin: va con su sesión
+        firmada del login (AuthApp.getApiToken()).
   ============================================================================
 -->
 
@@ -476,8 +474,7 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
   // ---------------------------------------------------------------------
   // 1) CONFIGURACIÓN
   //    Podés sobreescribir esto desde el portal anfitrión definiendo
-  //    window.PUBLICADORES_API_URL / window.PUBLICADORES_RECOMPUTE_TOKEN
-  //    antes de cargar este script.
+  //    window.PUBLICADORES_API_URL antes de cargar este script.
   //
   //    Ya NO hace falta configurar aquí las 5 planillas de formulario ni el
   //    padrón: ese matching/parseo ahora lo hace apps-script/Code.gs una
@@ -491,14 +488,12 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
   // window.PUBLICADORES_API_URL antes de cargar este script.
   var API_URL = window.PUBLICADORES_API_URL || "https://script.google.com/macros/s/AKfycby7gYOXXCOk6BJVfV3nh1oz9D0kOWoKWJz0ECZ7FS1as4WEKVXlkRKfuKo23TI4RCEK/exec";
 
-  // OJO: esto NO es una URL — es una cadena secreta cualquiera que vos
-  // inventás, y tiene que ser EXACTAMENTE igual a la propiedad de script
-  // RECOMPUTE_TOKEN que configurás en Code.gs (Apps Script → ícono de
-  // tuerca "Configuración del proyecto" → "Propiedades del script" →
-  // "Añadir propiedad de script"). Sin esto, el botón "Recalcular ahora"
-  // no funciona (la caché la puede seguir regenerando el trigger diario
-  // igual, si ya corriste createDailyTrigger).
-  var RECOMPUTE_TOKEN = window.PUBLICADORES_RECOMPUTE_TOKEN || "16031990dmA.";
+  // "Recalcular ahora" usa la sesión firmada del login y solo funciona para
+  // el admin (Code.gs lo exige). Antes usaba una clave fija escrita acá.
+  function esAdmin() {
+    return !!(window.AuthApp && AuthApp.getSesionGuardada &&
+      String((AuthApp.getSesionGuardada() || {}).role || '').toLowerCase() === 'admin');
+  }
 
   // Meta anual de horas para Precursor Regular.
   var REGULAR_PIONEER_GOAL_HOURS = 600;
@@ -585,10 +580,9 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
   // (informes-cache.js): forzar = botón "Actualizar datos" o después de recalcular.
   function fetchCache(forzar) { return window.InformesCache.obtener(API_URL, { forzar: !!forzar }); }
   function fetchRecompute() {
-    if (!RECOMPUTE_TOKEN) {
-      return Promise.reject(new Error("Falta configurar PUBLICADORES_RECOMPUTE_TOKEN (tiene que ser igual a RECOMPUTE_TOKEN en las Propiedades del script de Code.gs)"));
-    }
-    return fetchJson(actionUrl("recompute", { token: RECOMPUTE_TOKEN }));
+    var token = window.AuthApp && AuthApp.getApiToken && AuthApp.getApiToken();
+    if (!token) return Promise.reject(new Error("Falta la sesión: cerrá sesión y volvé a entrar al portal."));
+    return fetchJson(actionUrl("recompute", { token: token }));
   }
 
   // Estado cargado en la pestaña Publicadores (Anciano, Siervo Ministerial,
@@ -1307,6 +1301,8 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
   });
   document.getElementById("pub-refresh").addEventListener("click", function () { loadAll(true); });
   document.getElementById("pub-recompute").addEventListener("click", recomputeNow);
+  // Solo el admin puede recalcular: a los demás no se les muestra el botón.
+  if (!esAdmin()) document.getElementById("pub-recompute").style.display = "none";
 
   // Delegación: click en cualquier chip de nombre (faltan / sin actividad /
   // integrantes) abre la ficha de esa persona (punto 2).

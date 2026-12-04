@@ -474,6 +474,9 @@ function jsonOut_(obj) {
 }
 
 function jsonpOut_(callback, obj) {
+  // Solo nombres de función válidos: si no, cualquiera podría armar una URL
+  // que haga devolver código propio con el dominio de Google.
+  if (!/^[A-Za-z_$][\w$.]{0,63}$/.test(String(callback))) return jsonOut_(obj);
   const payload = JSON.stringify(obj);
   return ContentService
     .createTextOutput(String(callback) + '(' + payload + ')')
@@ -640,7 +643,10 @@ function doGet(e) {
       writeToRegistroColB_(d);
       const cantidad = countIdInRegistroColB_(d.id);
 
-      return jsonOut_({ ok: true, id: d.id, cantidad });
+      // El mapa usa este camino como último intento por JSONP (callback):
+      // antes respondía JSON plano y el navegador no lo podía leer.
+      const out = { ok: true, id: d.id, cantidad };
+      return p.callback ? jsonpOut_(p.callback, out) : jsonOut_(out);
     }
 
     // ✅ registros (historial completo, para el formulario S-13)
@@ -661,6 +667,8 @@ function doGet(e) {
     return jsonOut_({ ok: true, version: VERSION_API, items, personales: getPersonalesConCache_() });
 
   } catch (err) {
-    return jsonOut_({ ok: false, error: String(err && err.message || err) });
+    const out = { ok: false, error: String(err && err.message || err) };
+    const cb = e && e.parameter && e.parameter.callback;
+    return cb ? jsonpOut_(cb, out) : jsonOut_(out);
   }
 }

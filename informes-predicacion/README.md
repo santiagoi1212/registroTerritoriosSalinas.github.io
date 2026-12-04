@@ -36,10 +36,9 @@ cuenta.
 1. Andá a [script.google.com](https://script.google.com/) → **Proyecto nuevo**.
 2. Reemplazá el contenido de `Code.gs` por el de [apps-script/Code.gs](apps-script/Code.gs) de esta carpeta.
 3. **Configuración del proyecto** (ícono de tuerca, izquierda) → **Propiedades
-   del script** → agregá una propiedad `RECOMPUTE_TOKEN` con un valor secreto
-   inventado por vos (una cadena larga cualquiera). Este token protege el
-   botón "Recalcular ahora" para que no lo pueda disparar cualquiera con la
-   URL pública.
+   del script** → agregá `TOKEN_SECRET` con exactamente el mismo valor que en
+   el script de Auth. Con eso verifica la sesión del login: los datos piden
+   estar logueado y "Recalcular ahora" pide ser admin.
 4. **Implementar → Nueva implementación → Aplicación web**.
    - Ejecutar como: **Yo** (tu cuenta, la que ya tiene acceso de LECTURA Y
      ESCRITURA al padrón — necesita escritura para poder crear/actualizar la
@@ -52,9 +51,7 @@ cuenta.
 5. Copiá la URL que termina en `/exec`.
 6. Abrí `index.html`, buscá la constante `API_URL` (o definí
    `window.PUBLICADORES_API_URL` antes de cargar el script si lo estás
-   embebiendo en otro portal) y pegá ahí tu URL. Hacé lo mismo con
-   `RECOMPUTE_TOKEN` → `PUBLICADORES_RECOMPUTE_TOKEN` (mismo valor que
-   configuraste en el paso 3).
+   embebiendo en otro portal) y pegá ahí tu URL.
 7. En el editor de Apps Script, elegí la función `createDailyTrigger` en el
    desplegable de funciones (arriba) y apretá **Ejecutar** una vez — instala
    un trigger diario que mantiene la caché al día solo.

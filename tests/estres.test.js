@@ -213,7 +213,8 @@ function entornoInformes(personas, meses, opciones) {
   );
   const gas = cargarScript(GAS_INFORMES, entorno, ["doGet"]);
   const pedir = (token) => gas.doGet({ parameter: { action: "cache", token: token || TOKEN_ADMIN } });
-  return { entorno, pedir };
+  const recalcular = (token) => leerRespuesta(gas.doGet({ parameter: { action: "recompute", token } }));
+  return { entorno, pedir, recalcular };
 }
 
 test("informes ?action=cache: con pocos datos, el segundo pedido no lee la planilla", () => {
@@ -343,4 +344,21 @@ test("?action=cache: el grupo cargado en la cuenta manda sobre el nombre", () =>
   const r = leerRespuesta(pedir(tokenFirmado({ rol: "capitan", nombre: "Nombre Apellido 1", grupo: "3", exp: 1_900_000_000_000 })));
   assert.equal(r.grupo, "3");
   assert.ok(r.roster.length > 0 && r.roster.every(p => String(p.grupo) === "3"));
+});
+
+// --- A: "Recalcular ahora" solo con sesión de admin ---
+
+test("?action=recompute: sin sesión, con una clave vieja o sin ser admin, no recalcula", () => {
+  const { recalcular, entorno } = entornoInformes(10, 6);
+  entorno.reiniciarContadores();
+  assert.equal(recalcular(undefined).codigo, "sin_sesion");
+  assert.equal(recalcular("16031990dmA.").codigo, "token_invalido", "la clave fija de antes ya no sirve");
+  assert.equal(recalcular(tokenDe("capitan", "Nombre Apellido 1")).codigo, "sin_permiso");
+  assert.equal(entorno.contadores.lecturas, 0, "no tocó la planilla");
+});
+
+test("?action=recompute: el admin sí pasa el control de sesión", () => {
+  const { recalcular } = entornoInformes(10, 6);
+  const r = recalcular(TOKEN_ADMIN);
+  assert.ok(!["sin_sesion", "token_invalido", "sin_permiso"].includes(r.codigo), JSON.stringify(r).slice(0, 200));
 });

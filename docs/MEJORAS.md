@@ -21,6 +21,9 @@ Ordenadas por prioridad. La columna **Estado** dice cuáles ya están hechas
 | O1 | Correr los tests en GitHub en cada cambio | Que nada roto llegue a `main` | ✅ Hecha (`.github/workflows/tests.yml`) |
 | O3 | Respaldo semanal de la planilla | "Eliminar" no tiene vuelta atrás | ✅ Hecha (hay que activarla una vez) |
 | C2 | Partir `publicadores.html` en archivos | Archivo muy grande | Pendiente |
+| A | "Recalcular ahora" solo con sesión de admin | Usaba una clave fija escrita en el código público de `informes-predicacion/index.html` | ✅ Hecha (publicar Informes) |
+| D | Registro de manzanas de respaldo (JSONP) | El último intento del mapa recibía JSON plano y no se podía leer; además el `callback` no se validaba | ✅ Hecha (publicar Territorios) |
+| B | Votaciones con sesión | Es el único script que todavía acepta cambios sin sesión | Pendiente |
 | O2 | Publicar los Apps Script con `clasp` | Hoy es copiar y pegar a mano | Pendiente (necesita tu cuenta de Google) |
 
 ## Qué hay que hacer para que las mejoras hechas funcionen

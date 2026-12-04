@@ -15,11 +15,11 @@
  *      la pantalla normal — así NO hay que releer ni rematchear las 5
  *      planillas de formulario en cada carga de pantalla.
  *
- *   2) ?action=recompute&token=...
+ *   2) ?action=recompute&token=<sesión de admin>
  *      Relee el padrón + las 5 planillas de formulario, matchea nombres y
  *      reescribe la hoja "Cache" (pestaña nueva dentro de la planilla
  *      padrón) con el resultado ya calculado. Requiere que el token
- *      coincida con la propiedad de script RECOMPUTE_TOKEN (ver más abajo)
+ *      sea la sesión firmada de un admin (antes: RECOMPUTE_TOKEN, ya no se usa)
  *      — así cualquiera con la URL pública no puede disparar recálculos.
  *      index.html llama esto solo cuando se aprieta "Recalcular ahora".
  *      También se puede llamar sin pasar por HTTP con un trigger diario
@@ -42,9 +42,8 @@
  *   1) Andá a https://script.google.com/ → "Proyecto nuevo".
  *   2) Borrá el contenido de Code.gs y pegá este archivo completo.
  *   3) "Configuración del proyecto" (ícono de tuerca) → "Propiedades del
- *      script" → agregá una propiedad RECOMPUTE_TOKEN con un valor secreto
- *      inventado por vos (una cadena larga cualquiera). Ese mismo valor va
- *      en index.html como PUBLICADORES_RECOMPUTE_TOKEN.
+ *      script" → agregá TOKEN_SECRET con EXACTAMENTE el mismo valor que en
+ *      el script de Auth (verifica la sesión del login).
  *   4) Arriba a la derecha: "Implementar" → "Nueva implementación".
  *   5) Tipo: "Aplicación web".
  *      - Ejecutar como: "Yo (tu cuenta)"
@@ -479,13 +478,13 @@ function readCacheSheet_(sheet) {
 // ---------------------------------------------------------------------
 // MODO ?action=recompute — releer todo y reescribir la caché
 // ---------------------------------------------------------------------
+// Pide la sesión firmada de un ADMIN (antes era RECOMPUTE_TOKEN, una clave
+// fija que estaba escrita en el código público de index.html).
 function handleRecomputeRequest_(params) {
-  var expected = PropertiesService.getScriptProperties().getProperty('RECOMPUTE_TOKEN');
-  if (!expected) {
-    return jsonOutput({ error: 'Falta configurar RECOMPUTE_TOKEN en Propiedades del script (ver encabezado de Code.gs)' });
-  }
-  if (params.token !== expected) {
-    return jsonOutput({ error: 'Token inválido' });
+  var sesion = verificarSesion_(params.token);
+  if (!sesion.ok) return jsonOutput({ error: sesion.error, codigo: sesion.codigo });
+  if (sesion.rol !== 'admin') {
+    return jsonOutput({ error: 'Solo el admin puede recalcular.', codigo: 'sin_permiso' });
   }
   try {
     var meta = recomputeCache();
