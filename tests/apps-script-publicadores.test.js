@@ -388,20 +388,16 @@ test("sesión: guardarDatosPersonales alcanza con cualquier usuario logueado, si
   assert.notEqual(r.codigo, "otra_persona");
 });
 
-// --- Rol "territorios": solo el Mapa de Territorios ---
+// --- Rol "territorios": como un publicador (además del mapa completo) ---
 
-test("rol territorios: no entra a nada de Publicadores que pida sesión", () => {
-  const { get, postCon } = preparar();
+test("rol territorios: ve su grupo y sus propios datos personales, como un publicador", () => {
+  const { get, postCon } = preparar({ publicadores: publicadores(7) });
   const t = token("territorios", undefined, "Persona Numero 1");
-  assert.equal(get("publicadoresDetalle", { token: t }).codigo, "sin_permiso");
-  assert.equal(get("datosPersonales", { token: t, nombre: "Persona Numero 1" }).codigo, "sin_permiso", "ni siquiera los propios");
-  assert.equal(postCon(t, { action: "guardarDatosPersonales", nombre: "Persona Numero 1", direccion: "x" }).codigo, "sin_permiso");
-  assert.equal(postCon(token("Territorios"), { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "5" }).codigo, "sin_permiso");
-});
-
-test("rol territorios: la lista abierta del formulario de informes sigue igual", () => {
-  const { get } = preparar();
-  assert.equal(get("publicadores", { token: token("territorios") }).status, "ok");
+  assert.deepEqual(get("publicadoresDetalle", { token: t }).publicadores.map(p => p.Nombre).sort(), ["Persona Numero 1", "Persona Numero 6"]);
+  assert.equal(get("datosPersonales", { token: t, nombre: "Persona Numero 1" }).codigo, undefined);
+  assert.equal(get("datosPersonales", { token: t, nombre: "Persona Numero 6" }).codigo, "otra_persona", "los de otro, no");
+  assert.notEqual(postCon(t, { action: "guardarDatosPersonales", nombre: "Persona Numero 1", direccion: "x" }).codigo, "otra_persona");
+  assert.equal(postCon(t, { action: "cambiarEstado", nombre: "Persona Numero 1", estado: "Publicador" }).codigo, "sin_permiso", "no edita");
 });
 
 // --- S4: un publicador solo ve y guarda sus propios datos personales ---

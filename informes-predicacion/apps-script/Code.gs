@@ -327,8 +327,9 @@ function verificarSesion_(token) {
 // publicador) solo su grupo: el grupo en el que figuran ELLOS en el padrón,
 // buscados por el nombre y apellido de su cuenta (n del token), sin
 // importar mayúsculas, tildes ni el orden de las palabras.
-// Roles que no ven informes de nadie ("territorios" = solo el mapa).
-var ROLES_SIN_INFORMES = ['territorios'];
+// Roles que no ven informes de nadie. Hoy ninguno ("territorios" ve su
+// grupo, como un publicador).
+var ROLES_SIN_INFORMES = [];
 
 function claveNombreSinOrden_(s) {
   return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')

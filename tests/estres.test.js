@@ -287,14 +287,20 @@ test("?action=cache: recalcular invalida la respuesta guardada", () => {
 
 const tokenDe = (rol, nombre) => tokenFirmado({ rol, nombre: nombre || "", exp: 1_900_000_000_000 });
 
-test("?action=cache sin sesión (o con rol territorios) se rechaza y no lee la planilla", () => {
+test("?action=cache sin sesión se rechaza y no lee la planilla", () => {
   const { entorno, pedir } = entornoInformes(20, 6);
   entorno.reiniciarContadores();
   const sin = leerRespuesta(pedir("basura"));
   assert.equal(sin.codigo, "token_invalido");
-  assert.equal(leerRespuesta(pedir(tokenDe("territorios", "Nombre Apellido 1"))).codigo, "sin_permiso");
   assert.equal(entorno.contadores.lecturas, 0);
 });
+
+test("?action=cache: el rol territorios ve su grupo, como un publicador", () => {
+  const { pedir } = entornoInformes(40, 6);
+  const r = leerRespuesta(pedir(tokenDe("territorios", "Nombre Apellido 1")));
+  assert.equal(r.grupo, "2");
+  assert.equal(r.roster.length, 5);
+}); 
 
 test("?action=cache: el capitán recibe solo el padrón y los informes de su grupo", () => {
   const { pedir } = entornoInformes(40, 6);

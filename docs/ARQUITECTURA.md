@@ -55,7 +55,7 @@ eso es solo **en el navegador**. Lo que de verdad frena es el backend.
 | `admin` | Todo, de todos los grupos |
 | `capitan` | Las secciones de administración, pero **solo de su grupo**: Publicadores, Organizar grupos (puede sacar a alguien del grupo; mover, asignar, agregar y eliminar son del admin), Estadísticas, Informes, Inactivos y datos personales de su grupo |
 | `publicador` | Las secciones sin candado: Mapa, sus propios datos personales, Informes por grupo (solo el suyo), Informe de predicación |
-| `territorios` | **Solo el Mapa de Territorios**, que se abre directo al iniciar sesión. Puede registrar manzanas; borrar y asignar personales siguen siendo de admin. Publicadores le rechaza todo lo que pide sesión. |
+| `territorios` | Lo mismo que un publicador (su grupo en Informes por grupo, sus datos personales, el informe) y además el **Mapa de Territorios completo**: ve los territorios y registra manzanas. Borrar y asignar personales siguen siendo del admin. |
 
 **El grupo de cada uno sale de su nombre**: el nombre y apellido de su
 cuenta de login (viaja firmado en el token) se busca en la lista de
@@ -66,9 +66,10 @@ personales y cada edición; Informes en `?action=cache`), así que no alcanza
 con tocar el navegador. Las cachés del navegador son una por usuario.
 
 El rol se pone en *Administradores* (`publicadores.html?vista=usuarios`).
-Para otro rol limitado: agregarlo a `ACCESOS_POR_ROL` en `index.html` (qué
-secciones ve) y, si no debe tocar Publicadores, a `ROLES_SIN_PUBLICADORES`
-en `google-apps-script-publicadores.js`.
+Para un rol que vea SOLO algunas secciones: agregarlo a `ACCESOS_POR_ROL` en
+`index.html` y, si no debe ver nada de Publicadores ni de Informes, a
+`ROLES_SIN_PUBLICADORES` (`google-apps-script-publicadores.js`) y
+`ROLES_SIN_INFORMES` (`informes-predicacion/apps-script/Code.gs`).
 
 ## Sesión y permisos en los backends
 

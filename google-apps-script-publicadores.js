@@ -197,10 +197,10 @@ const ROLES_EDICION = ["admin", "capitan"];
 const ROLES_SOLO_ADMIN = ["admin"];
 const CUALQUIER_ROL = null; // cualquier usuario logueado, salvo los de ROLES_SIN_PUBLICADORES
 
-// Roles limitados a otras secciones del portal: no entran a nada de
-// Publicadores que pida sesión, aunque la acción sea "cualquier usuario".
-// "territorios" = solo el Mapa de Territorios (ACCESOS_POR_ROL en index.html).
-const ROLES_SIN_PUBLICADORES = ["territorios"];
+// Roles que no entran a nada de Publicadores que pida sesión, aunque la
+// acción sea "cualquier usuario". Hoy ninguno: "territorios" se trata como
+// un publicador (su grupo, sus datos personales).
+const ROLES_SIN_PUBLICADORES = [];
 
 // Rol mínimo por acción de doPost (JSON). Una acción que no está acá se
 // rechaza (rol "admin" por las dudas) antes de llegar al switch.

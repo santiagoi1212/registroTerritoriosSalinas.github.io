@@ -582,12 +582,11 @@ function initialsFrom(name){
 }
 
 // Roles limitados: SOLO ven estas secciones (el resto ni aparece en el
-// menú). "territorios" = solo el Mapa de Territorios; al iniciar sesión se
-// abre directo. Los backends también lo exigen (Publicadores rechaza este
-// rol en todo lo que pide sesión).
-const ACCESOS_POR_ROL = {
-  territorios: ['./mapa.html'],
-};
+// menú); si es una sola, se abre directo al iniciar sesión. Hoy no hay
+// ninguno: "territorios" ve lo mismo que un publicador (su grupo en Informes
+// por grupo, sus datos personales, el informe) y el mapa completo.
+// Ejemplo: soloMapa: ['./mapa.html'].
+const ACCESOS_POR_ROL = {};
 
 function rolNormalizado(role){ return String(role || '').trim().toLowerCase(); }
 
