@@ -240,6 +240,19 @@ const CAMPOS_RADIO = ['emergenciaMovil', 'servicioAcompanante', 'tieneDPAVigente
 let personasCache = [];
 let personaSeleccionada = null;
 
+// S4: admin y capitán eligen a cualquiera; los demás solo ven su propio
+// nombre (el de su cuenta de login). El backend lo exige igual; esto es para
+// no ofrecer algo que después se rechaza.
+const sesionActual = (window.AuthApp && AuthApp.getSesionGuardada && AuthApp.getSesionGuardada()) || {};
+const ELIGE_CUALQUIERA = ['admin', 'capitan'].includes(String(sesionActual.role || '').toLowerCase());
+let personaPropia = null;
+
+// Mismo criterio que claveNombreSinOrden_ del Apps Script de Publicadores.
+function claveNombreSinOrden(s){
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().split(/\s+/).filter(Boolean).sort().join(' ');
+}
+
 const selNombre    = document.getElementById('sel-nombre');
 const estadoNombre = document.getElementById('estado-nombre');
 const formDatos    = document.getElementById('form-datos');
@@ -359,6 +372,7 @@ function aplicarPersonas(personas){
 
 // Preseleccionar si viene ?nombre= en la URL (link desde el modal de Publicadores)
 function preseleccionarDesdeUrl(){
+  if (!ELIGE_CUALQUIERA) return preseleccionarPropia();
   const nombreUrl = new URLSearchParams(location.search).get('nombre');
   const personaUrl = nombreUrl ? personasCache.find(p => p.nombre === nombreUrl) : null;
   if (personaUrl){
@@ -367,6 +381,26 @@ function preseleccionarDesdeUrl(){
     selNombre.value = personaUrl.nombre;
     actualizarSegunPersona();
   }
+}
+
+// Publicador: se elige solo su nombre y se bloquean los combos. Si su cuenta
+// no tiene nombre o no coincide con ninguno de la lista, se avisa.
+function preseleccionarPropia(){
+  const clave = claveNombreSinOrden(sesionActual.nombreCompleto);
+  personaPropia = clave ? (personasCache.find(p => claveNombreSinOrden(p.nombre) === clave) || null) : null;
+  selGrupo.disabled = true;
+  if (!personaPropia){
+    selNombre.disabled = true;
+    estadoNombre.textContent = sesionActual.nombreCompleto
+      ? 'No encontramos "' + sesionActual.nombreCompleto + '" en la lista de publicadores. Pedile a tu capitán que revise que el nombre de tu cuenta coincida con el de la lista.'
+      : 'Tu cuenta no tiene nombre y apellido cargados (o iniciaste sesión antes de este cambio). Cerrá sesión y volvé a entrar; si sigue igual, pedile a tu capitán que los complete.';
+    estadoNombre.className = 'estado-msg bloqueado';
+    return;
+  }
+  selGrupo.value = personaPropia.grupo;
+  actualizarNombresSegunGrupo();
+  selNombre.value = personaPropia.nombre;
+  actualizarSegunPersona();
 }
 
 function actualizarNombresSegunGrupo(){
@@ -388,7 +422,7 @@ function actualizarNombresSegunGrupo(){
 
   selNombre.innerHTML = '<option value="">Elegí tu nombre…</option>' +
     delGrupo.map(p => `<option value="${p.nombre}">${p.nombre}</option>`).join('');
-  selNombre.disabled = false;
+  selNombre.disabled = !ELIGE_CUALQUIERA; // un publicador no elige otro nombre
 }
 
 selGrupo.addEventListener('change', actualizarNombresSegunGrupo);

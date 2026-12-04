@@ -43,6 +43,8 @@ function crearHoja(nombre, filas, contadores, sheetId) {
         }
         return out;
       },
+      getDisplayValues() { return this.getValues().map(f => f.map(v => (v instanceof Date ? v.toISOString() : String(v)))); },
+      setFontWeight() { return this; },
       getValue() { return this.getValues()[0][0]; },
       setValue(v) {
         contadores.escrituras++;
@@ -67,10 +69,12 @@ function crearHoja(nombre, filas, contadores, sheetId) {
     getSheetId: () => sheetId,
     getLastRow: () => datos.length,
     getLastColumn: () => ancho(),
+    setFrozenRows() { return this; },
     getRange: (f, c, nf, nc) => rango(f, c, nf, nc),
     getDataRange: () => rango(1, 1, datos.length, ancho()),
     appendRow(fila) { contadores.escrituras++; datos.push(fila.slice()); return this; },
     deleteRow(n) { contadores.escrituras++; datos.splice(n - 1, 1); return this; },
+    insertRowsAfter(n, cant) { contadores.escrituras++; datos.splice(n, 0, ...Array.from({ length: cant }, () => [])); return this; },
   };
 }
 
@@ -145,6 +149,7 @@ function crearEntorno(planillasPorId, opciones) {
         return planillas[id];
       },
       getActiveSpreadsheet() { contadores.aperturas++; return activa; },
+      flush() {},
     },
     CacheService: crearCacheService(contadores, ahora),
     PropertiesService: {
@@ -155,7 +160,7 @@ function crearEntorno(planillasPorId, opciones) {
     },
     LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock: () => {}, releaseLock: () => {} }) },
     ContentService: {
-      MimeType: { JSON: "application/json" },
+      MimeType: { JSON: "application/json", JAVASCRIPT: "application/javascript" },
       createTextOutput(texto) {
         return { _texto: texto, setMimeType() { return this; }, getContent() { return this._texto; } };
       },

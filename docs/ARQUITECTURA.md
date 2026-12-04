@@ -66,12 +66,16 @@ eso es solo **en el navegador**. Lo que de verdad frena es el backend:
 - En el sitio, `AuthApp.getApiToken()` da el token; `app-publicadores.js`
   lo expone como `PublicadoresApp.tokenApi()` y `publicadores.html` lo
   agrega a cada pedido con `conToken()`.
-- Territorios, Traslado y Votaciones todavía **no** piden sesión (ver S3 en
-  [MEJORAS.md](MEJORAS.md)).
+- Los datos personales los ven y guardan admin/capitán, o la persona misma
+  (nombre y apellido de la cuenta = nombre en la planilla; S4).
+- **Territorios** pide sesión para toda escritura y admin (según el token)
+  para borrar y asignar personales. **Traslado** pide sesión para modificar
+  y borrar; anotarse queda abierto. Leer sigue abierto en los dos (S3).
+- Votaciones todavía **no** pide sesión.
 
 `TOKEN_SECRET` va en *Configuración del proyecto → Propiedades del script*
-de **los dos** proyectos (Auth y Publicadores) con el mismo valor; nunca en
-el código.
+de **cuatro** proyectos (Auth, Publicadores, Territorios y Traslado) con el
+mismo valor; nunca en el código.
 
 ## Archivos principales
 

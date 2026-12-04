@@ -620,11 +620,15 @@ function guardarInfoBackend_(payload){
 try { setPersonales_(JSON.parse(localStorage.getItem(CACHE_PERSONALES_KEY) || '[]')); } catch(_){}
 
 // POST de una operación (op) al Apps Script; devuelve el JSON de respuesta.
+// Token firmado del login (S3): Territorios lo pide para toda escritura, y
+// para borrar y asignar personales mira el rol del token, no user/role.
+function tokenSesion(){ return (window.AuthApp && AuthApp.getApiToken && AuthApp.getApiToken()) || ''; }
+
 async function postOp(obj){
   const r = await fetch(WEBHOOK_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8' },
-    body: new URLSearchParams({ payload: JSON.stringify(obj) })
+    body: new URLSearchParams({ payload: JSON.stringify(Object.assign({}, obj, { token: tokenSesion() })) })
   });
   const data = await r.json();
   if (!data || !data.ok) throw new Error((data && data.error) || 'Error del servidor');
@@ -807,7 +811,8 @@ async function refrescarUnoYRepintar(id, territorio) {
               op: 'delete_last',
               id,
               user: AuthApp.getUsername(),
-              role: AuthApp.getRole()
+              role: AuthApp.getRole(),
+              token: tokenSesion()
             });
             const r = await fetch(WEBHOOK_URL, {
               method: 'POST',
@@ -1008,7 +1013,7 @@ async function enviarAlSheet(rec) {
     return { ok: true, simulated: true, territorio: String(rec.id || rec.territorio || ''), cantidad: null };
   }
 
-  const payloadStr = JSON.stringify(rec);
+  const payloadStr = JSON.stringify(Object.assign({}, rec, { token: tokenSesion() }));
 
   // helper: JSONP
   function fetchJsonp(url, cbParam = "callback", timeoutMs = 12000) {

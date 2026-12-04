@@ -316,6 +316,7 @@
 </div>
 
 <script src="./app-config.js"></script>
+<script src="./app-auth.js"></script>
 <script>
 // ⚠️ PEGÁ ACÁ LA URL DE TU GOOGLE APPS SCRIPT (paso "Implementar como aplicación web")
 // La URL vive en app-config.js (TRASLADO_API_URL), compartida con la otra página de traslado.
@@ -386,6 +387,9 @@ async function cargarRegistros(){
   return registros;
 }
 
+// Token firmado del login (S3): Traslado lo pide para modificar y borrar.
+function tokenSesion(){ return (window.AuthApp && AuthApp.getApiToken && AuthApp.getApiToken()) || ''; }
+
 async function agregarRegistro(registro){
   if(!urlConfigurada()){
     return { ok:false, error:'Todavía no se configuró la URL del Google Apps Script en el código (WEBAPP_URL).' };
@@ -394,7 +398,7 @@ async function agregarRegistro(registro){
     const res = await fetch(WEBAPP_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'add', ...registro })
+      body: JSON.stringify({ action: 'add', ...registro, token: tokenSesion() })
     });
     // Antes se daba por guardado sin mirar la respuesta: si el script fallaba
     // igual decía "¡Registrado!". Ahora se respeta {ok:false, error}.
@@ -410,11 +414,17 @@ async function agregarRegistro(registro){
 async function eliminarRegistroRemoto(id){
   if(!urlConfigurada()) return false;
   try{
-    await fetch(WEBAPP_URL, {
+    const res = await fetch(WEBAPP_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'delete', id })
+      body: JSON.stringify({ action: 'delete', id, token: tokenSesion() })
     });
+    const data = await res.json().catch(() => null);
+    if (data && data.ok === false){
+      // Sin sesión (o vencida) el servidor no borra: avisar en vez de callar.
+      alert(data.error || 'No se pudo quitar el registro.');
+      return false;
+    }
     return true;
   }catch(e){
     return false;

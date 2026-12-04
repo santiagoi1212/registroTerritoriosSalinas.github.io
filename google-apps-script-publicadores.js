@@ -261,8 +261,29 @@ function verificarSesion_(token, roles) {
   if (roles && roles.indexOf(rol) === -1) {
     return { ok: false, codigo: "sin_permiso", error: "Tu usuario no tiene permiso para esta acción." };
   }
-  return { ok: true, usuario: String(datos.u || ""), rol: rol };
+  return { ok: true, usuario: String(datos.u || ""), rol: rol, nombre: String(datos.n || "") };
 }
+
+// S4: los datos personales (salud, dirección, teléfonos) de una persona los
+// ven y guardan admin/capitán, o la persona misma. "La persona misma" =
+// el nombre y apellido de su cuenta de login (n del token) coincide con el
+// nombre de la planilla, sin importar mayúsculas, tildes ni el orden de las
+// palabras ("Pérez Juan" = "juan perez").
+function claveNombreSinOrden_(s) {
+  return normalizarNombre_(s).split(" ").filter(Boolean).sort().join(" ");
+}
+
+function puedeVerDatosDe_(auth, nombre) {
+  if (ROLES_EDICION.indexOf(auth.rol) !== -1) return true;
+  const propio = claveNombreSinOrden_(auth.nombre);
+  return !!propio && propio === claveNombreSinOrden_(nombre);
+}
+
+const RECHAZO_OTRA_PERSONA = {
+  ok: false,
+  codigo: "otra_persona",
+  error: "Solo podés ver y cargar tus propios datos. Si este es tu nombre, pedile a tu capitán que revise que coincida con el de tu cuenta.",
+};
 
 // Lee el token y la acción de un doPost, sea JSON (publicadores.html etc.)
 // o FormData (informe mensual), sin ejecutar nada.
@@ -270,7 +291,7 @@ function leerPedidoPost_(e) {
   if (e && e.postData && (e.postData.type === "application/json" || e.postData.type === "text/plain")) {
     try {
       const data = JSON.parse(e.postData.contents);
-      return { tipo: "json", accion: String(data.action || ""), token: data.token };
+      return { tipo: "json", accion: String(data.action || ""), token: data.token, nombre: data.nombre };
     } catch (err) {
       // no era JSON: lo trata el flujo de informes (FormData)
     }
@@ -287,7 +308,11 @@ function autorizarPost_(e) {
   const roles = Object.prototype.hasOwnProperty.call(ROLES_POR_ACCION, pedido.accion)
     ? ROLES_POR_ACCION[pedido.accion]
     : ROLES_SOLO_ADMIN;
-  return verificarSesion_(pedido.token, roles);
+  const auth = verificarSesion_(pedido.token, roles);
+  if (auth.ok && pedido.accion === "guardarDatosPersonales" && !puedeVerDatosDe_(auth, pedido.nombre)) {
+    return RECHAZO_OTRA_PERSONA;
+  }
+  return auth;
 }
 
 function respuestaRechazo_(auth) {
@@ -388,9 +413,10 @@ function doGet(e) {
       return respuesta({ status: "ok", publicadores: obtenerPublicadoresDetalleConCache_() });
     }
     if (e.parameter.action === "datosPersonales") {
-      // Datos de salud, dirección y teléfonos: solo logueados.
+      // Datos de salud, dirección y teléfonos: admin/capitán, o la persona misma (S4).
       const auth = verificarSesion_(e.parameter.token, CUALQUIER_ROL);
       if (!auth.ok) return respuestaRechazo_(auth);
+      if (!puedeVerDatosDe_(auth, e.parameter.nombre)) return respuestaRechazo_(RECHAZO_OTRA_PERSONA);
       const r = obtenerDatosPersonalesDePersona_(e.parameter.nombre);
       return respuesta({ status: r.ok ? "ok" : "error", datos: r.datos, message: r.error });
     }

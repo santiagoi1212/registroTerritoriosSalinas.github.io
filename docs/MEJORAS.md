@@ -6,8 +6,8 @@ Ordenadas por prioridad. La columna **Estado** dice cuáles ya están hechas
 | # | Mejora | Por qué | Estado |
 |---|---|---|---|
 | S1 | Pedir sesión en el backend de Publicadores | Seguridad: datos personales y borrado accesibles sin login | ✅ Hecha (hay que configurar `TOKEN_SECRET` y publicar, ver S1) |
-| S3 | Pedir sesión en Territorios y Traslado | Igual que S1, en los otros backends que escriben | Pendiente |
-| S4 | Un publicador puede leer los datos personales de cualquiera | `?action=datosPersonales` solo pide estar logueado | Pendiente |
+| S3 | Pedir sesión en Territorios y Traslado | Igual que S1, en los otros backends que escriben | ✅ Hecha (hay que cargar `TOKEN_SECRET` y publicar, ver S3) |
+| S4 | Un publicador podía leer los datos personales de cualquiera | `?action=datosPersonales` solo pedía estar logueado | ✅ Hecha (publicar Auth y Publicadores juntos) |
 | S2 | Login por POST, no por GET | La contraseña viajaba en la URL | ✅ Hecha (hay que publicar Auth antes que el sitio) |
 | M1 | Comprimir o partir la respuesta de `?action=cache` | Su caché del servidor no se usaba nunca | ✅ Hecha |
 | M7 | Una sola caché de `?action=cache` en el navegador | 4 pantallas pedían lo mismo, 2 sin vencimiento | ✅ Hecha |
@@ -98,20 +98,44 @@ portal deja de poder editar):
 
 Cambiar `TOKEN_SECRET` invalida todas las sesiones (sirve si se filtra).
 
-### S3. Territorios y Traslado no piden sesión
+### S3. Territorios y Traslado piden sesión ✅
 
-Mismo problema y misma solución que S1 para los otros backends que
-escriben: cargar `TOKEN_SECRET` en sus propiedades, copiar
-`verificarSesion_` y mandar `AuthApp.getApiToken()` desde `mapa.html`,
-`territoriosSalinas.html`, `traslado.html` y `transporte.html`.
+Los dos scripts copian `verificarSesion_` (mismo token que Publicadores) y
+necesitan la propiedad `TOKEN_SECRET` con el mismo valor que Auth.
 
-### S4. Datos personales visibles para cualquier logueado
+- **Territorios** (`google-apps-script-territorios.js`, `WEBHOOK_URL`): el
+  mapa solo se usa desde el portal, así que **toda escritura** pide sesión
+  (registrar una manzana por POST o por GET/JSONP, `registrar_varios`,
+  `delete_last`, `personal_asignar/quitar`). Borrar y asignar personales
+  piden admin **según el token** (`isAdmin_(sesion.usuario, sesion.rol)`):
+  antes alcanzaba con que el navegador mandara `role: "admin"`. Leer el mapa
+  (`stats_rt`, `registros`, `op=last`) sigue abierto.
+- **Traslado** (`google-apps-script-traslado.js`, `TRASLADO_API_URL`):
+  anotarse (`add`) queda **abierto**, porque `transporte.html` se comparte
+  por link (`REGISTRO_TRANSPORTE_URL`, en la copia de ngdesignstudio.com) y
+  puede usarse sin login. Modificar y borrar piden sesión. Para exigirla
+  también al anotarse: `ANOTARSE_REQUIERE_SESION = true` (las páginas ya
+  mandan el token si hay sesión).
+- `mapa.html`, `traslado.html` y `transporte.html` mandan
+  `AuthApp.getApiToken()` en cada escritura.
 
-`datos-personales.html` (que ve cualquier usuario) trae los datos guardados
-de la persona elegida para precargar el formulario, así que un publicador
-puede leer los de cualquier otro. Opción: que `?action=datosPersonales` sea
-solo admin/capitán, salvo que el nombre pedido sea el del propio usuario
-(hoy el usuario del login no está atado a un nombre de la planilla).
+### S4. Datos personales: cada publicador solo los suyos ✅
+
+`?action=datosPersonales` y `guardarDatosPersonales` aceptan admin/capitán
+para cualquiera; los demás solo si el nombre pedido es **el suyo**: el
+nombre y apellido de su cuenta de login (que ahora viaja firmado en el token,
+campo `n`) coincide con el de la planilla sin importar mayúsculas, tildes ni
+el orden de las palabras (`claveNombreSinOrden_`). Si no coincide, responde
+`otra_persona`.
+
+`datos-personales.html` le muestra a un publicador directamente su nombre,
+sin poder elegir otro, y si no lo encuentra le avisa que pida al capitán que
+revise el nombre de su cuenta (pestaña Usuarios de Auth) o el de la lista de
+Publicadores.
+
+Como cambia el token, hay que publicar **Auth y Publicadores juntos**, y
+todos tienen que volver a iniciar sesión (un token sin `n` no ve datos
+personales salvo admin/capitán).
 
 ### S2. La contraseña viajaba en la URL ✅
 

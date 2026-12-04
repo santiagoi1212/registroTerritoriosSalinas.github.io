@@ -44,6 +44,10 @@ test("login por POST: usuario y clave correctos devuelven rol, token y apiToken 
   assert.equal(r.role, "capitan");
   assert.ok(r.token, "token de la caché de Auth");
   assert.match(r.apiToken, /^[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/, "apiToken firmado");
+  const datos = JSON.parse(Buffer.from(r.apiToken.split(".")[0], "base64").toString("utf8"));
+  assert.equal(datos.u, "capitan1");
+  assert.equal(datos.r, "capitan");
+  assert.equal(datos.n, "Nombre Apellido", "S4: el nombre de la cuenta va en el token");
 });
 
 test("login por POST: clave incorrecta o usuario inexistente -> rechazado, sin tokens", () => {

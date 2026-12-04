@@ -197,11 +197,65 @@ function doGet() {
   }
 }
 
+/* ======================= Sesión (S3) ======================= */
+// Mismo token firmado que emite el login (google-apps-script-auth.js,
+// firmarTokenApi_) y verifica Publicadores: base64(JSON {u, r, n, exp}) +
+// "." + base64(HMAC-SHA256). Hace falta la propiedad del script TOKEN_SECRET
+// (Configuración del proyecto > Propiedades del script) con EXACTAMENTE el
+// mismo valor que en Auth. Sin ella se rechaza todo lo que pide sesión.
+function firmaHmac_(texto, secreto) {
+  return Utilities.base64Encode(Utilities.computeHmacSha256Signature(texto, secreto, Utilities.Charset.UTF_8));
+}
+
+function igualesSinFiltrarTiempo_(a, b) {
+  a = String(a || '');
+  b = String(b || '');
+  if (a.length !== b.length) return false;
+  let res = 0;
+  for (let i = 0; i < a.length; i++) res |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return res === 0;
+}
+
+// Devuelve { ok: true, usuario, rol, nombre } o { ok: false, codigo, error }.
+function verificarSesion_(token) {
+  const secreto = PropertiesService.getScriptProperties().getProperty('TOKEN_SECRET');
+  if (!secreto) return { ok: false, codigo: 'sin_secreto', error: 'Falta configurar TOKEN_SECRET en las Propiedades del script.' };
+  if (!token) return { ok: false, codigo: 'sin_sesion', error: 'Falta la sesión: cerrá sesión y volvé a entrar al portal.' };
+
+  const partes = String(token).split('.');
+  if (partes.length !== 2 || !partes[0] || !partes[1] ||
+      !igualesSinFiltrarTiempo_(firmaHmac_(partes[0], secreto), partes[1])) {
+    return { ok: false, codigo: 'token_invalido', error: 'Sesión inválida: volvé a iniciar sesión.' };
+  }
+  let datos;
+  try {
+    datos = JSON.parse(Utilities.newBlob(Utilities.base64Decode(partes[0])).getDataAsString('UTF-8'));
+  } catch (err) {
+    return { ok: false, codigo: 'token_invalido', error: 'Sesión inválida: volvé a iniciar sesión.' };
+  }
+  if (!datos || typeof datos.exp !== 'number' || datos.exp <= Date.now()) {
+    return { ok: false, codigo: 'sesion_vencida', error: 'Tu sesión venció: volvé a iniciar sesión.' };
+  }
+  return { ok: true, usuario: String(datos.u || ''), rol: String(datos.r || '').trim().toLowerCase(), nombre: String(datos.n || '') };
+}
+
+// Anotarse (add) queda ABIERTO: transporte.html se comparte por link y no
+// sabemos si alguien lo usa sin iniciar sesión. Modificar y borrar piden
+// sesión (cualquier usuario logueado). Para exigirla también al anotarse,
+// poner esto en true.
+const ANOTARSE_REQUIERE_SESION = false;
+const ACCIONES_CON_SESION = ['update', 'delete'];
+
 function doPost(e) {
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000); // dos altas/bajas a la vez no se pisan
     const data = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (ACCIONES_CON_SESION.indexOf(data.action) !== -1 || (data.action === 'add' && ANOTARSE_REQUIERE_SESION)) {
+      const sesion = verificarSesion_(data.token);
+      // Rechazado: no se toca la planilla ni la caché.
+      if (!sesion.ok) return json_({ ok: false, codigo: sesion.codigo, error: sesion.error });
+    }
     let resultado;
     if (data.action === 'add') {
       agregar_(data);
@@ -212,7 +266,7 @@ function doPost(e) {
     } else if (data.action === 'delete') {
       resultado = { ok: true, borradas: eliminar_(data.id) };
     } else {
-      resultado = { ok: false, error: 'Acción desconocida' };
+      return json_({ ok: false, error: 'Acción desconocida' });
     }
     CacheService.getScriptCache().remove(CACHE_KEY);
     return json_(resultado);

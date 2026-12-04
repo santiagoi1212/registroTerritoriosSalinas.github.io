@@ -230,7 +230,7 @@ test("eliminarPublicador: borra solo esa fila", () => {
 
 // --- Sesión: token firmado del login (mejora S1 de docs/MEJORAS.md) ---
 
-const token = (rol, venceEn) => tokenFirmado({ usuario: "persona", rol, exp: AHORA + (venceEn === undefined ? UNA_HORA : venceEn) });
+const token = (rol, venceEn, nombre) => tokenFirmado({ usuario: "persona", rol, nombre: nombre || "", exp: AHORA + (venceEn === undefined ? UNA_HORA : venceEn) });
 
 test("sesión: sin token, toda acción de doPost se rechaza y no escribe nada", () => {
   const { entorno, postCon, hoja } = preparar();
@@ -309,11 +309,52 @@ test("sesión: token válido con el rol justo pasa", () => {
   assert.equal(hoja()._datos.length, 3);
 });
 
-test("sesión: guardarDatosPersonales alcanza con cualquier usuario logueado", () => {
+test("sesión: guardarDatosPersonales alcanza con cualquier usuario logueado, si son sus datos", () => {
   const { postCon } = preparar();
-  const r = postCon(token("publicador"), { action: "guardarDatosPersonales", nombre: "Persona Numero 1", direccion: "Calle 1" });
+  const r = postCon(token("publicador", undefined, "Persona Numero 1"), { action: "guardarDatosPersonales", nombre: "Persona Numero 1", direccion: "Calle 1" });
   assert.notEqual(r.codigo, "sin_permiso");
   assert.notEqual(r.codigo, "sin_sesion");
+  assert.notEqual(r.codigo, "otra_persona");
+});
+
+// --- S4: un publicador solo ve y guarda sus propios datos personales ---
+
+test("S4: un publicador no puede leer los datos personales de otro", () => {
+  const { get } = preparar();
+  const propio = token("publicador", undefined, "Persona Numero 1");
+  assert.equal(get("datosPersonales", { token: propio, nombre: "Persona Numero 2" }).codigo, "otra_persona");
+  assert.equal(get("datosPersonales", { token: propio, nombre: "Persona Numero 1" }).codigo, undefined, "los propios pasan");
+});
+
+test("S4: el propio nombre coincide sin importar mayúsculas, tildes ni orden", () => {
+  const { get } = preparar();
+  for (const n of ["persona numero 1", "PERSONA NÚMERO 1", "Numero 1 Persona", "  Persona   Numero 1 "]) {
+    assert.equal(get("datosPersonales", { token: token("publicador", undefined, n), nombre: "Persona Numero 1" }).codigo, undefined, n);
+  }
+  assert.equal(get("datosPersonales", { token: token("publicador", undefined, "Persona Numero"), nombre: "Persona Numero 1" }).codigo,
+    "otra_persona", "un nombre incompleto no alcanza");
+});
+
+test("S4: cuenta sin nombre (o token viejo sin n) no ve datos de nadie", () => {
+  const { get } = preparar();
+  assert.equal(get("datosPersonales", { token: token("publicador"), nombre: "Persona Numero 1" }).codigo, "otra_persona");
+  assert.equal(get("datosPersonales", { token: token("publicador"), nombre: "" }).codigo, "otra_persona");
+});
+
+test("S4: admin y capitán ven y guardan los datos de cualquiera", () => {
+  const { get, postCon } = preparar();
+  for (const rol of ["admin", "capitan"]) {
+    assert.equal(get("datosPersonales", { token: token(rol), nombre: "Persona Numero 2" }).codigo, undefined, rol);
+    assert.notEqual(postCon(token(rol), { action: "guardarDatosPersonales", nombre: "Persona Numero 2", direccion: "x" }).codigo, "otra_persona", rol);
+  }
+});
+
+test("S4: un publicador no puede guardar datos personales a nombre de otro (y no se escribe nada)", () => {
+  const { postCon, entorno } = preparar();
+  const antes = entorno.contadores.escrituras;
+  const r = postCon(token("publicador", undefined, "Persona Numero 1"), { action: "guardarDatosPersonales", nombre: "Persona Numero 2", direccion: "x" });
+  assert.equal(r.codigo, "otra_persona");
+  assert.equal(entorno.contadores.escrituras, antes);
 });
 
 test("sesión: ?action=datosPersonales y publicadoresDetalle exigen token; ?action=publicadores no", () => {
@@ -323,7 +364,7 @@ test("sesión: ?action=datosPersonales y publicadoresDetalle exigen token; ?acti
     assert.equal(r.status, "error", action);
     assert.equal(r.codigo, "sin_sesion", action);
     assert.equal(get(action, { token: token("publicador", -1), nombre: "Persona Numero 1" }).codigo, "sesion_vencida", action);
-    assert.equal(get(action, { token: token("publicador"), nombre: "Persona Numero 1" }).codigo, undefined, action + ": pasa la sesión");
+    assert.equal(get(action, { token: token("publicador", undefined, "Persona Numero 1"), nombre: "Persona Numero 1" }).codigo, undefined, action + ": pasa la sesión");
   });
   assert.equal(get("publicadoresDetalle", { token: token("publicador") }).status, "ok");
   // lista grupo/nombre del formulario de informes, que se usa sin login

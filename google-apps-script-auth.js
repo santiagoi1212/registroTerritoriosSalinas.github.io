@@ -93,13 +93,13 @@ function apiLogin(username, password) {
   // arriba vive en la caché de ESTE proyecto y ningún otro Apps Script la
   // puede leer; este lo verifica cualquier script que tenga el mismo
   // TOKEN_SECRET en sus Propiedades, sin consultar a nadie.
-  const apiToken = firmarTokenApi_(user.username, user.role || '');
+  const apiToken = firmarTokenApi_(user.username, user.role || '', nombreCompleto);
 
   return { ok: true, user: user.username, username: user.username, role: user.role || '', nombre: user.nombre || '', apellido: user.apellido || '', token: token, apiToken: apiToken };
 }
 
 /***** TOKEN FIRMADO (HMAC-SHA256) para los otros Apps Script *****/
-// Formato: base64(JSON {u, r, exp}) + "." + base64(HMAC-SHA256(parte1, TOKEN_SECRET))
+// Formato: base64(JSON {u, r, n, exp}) + "." + base64(HMAC-SHA256(parte1, TOKEN_SECRET))
 //   u: usuario, r: rol, exp: vencimiento en milisegundos (Date.now()).
 // El secreto va en Configuración del proyecto > Propiedades del script >
 // TOKEN_SECRET, con EXACTAMENTE el mismo valor en este proyecto y en el de
@@ -110,10 +110,12 @@ function apiLogin(username, password) {
 // hay que volver a iniciar sesión. Cambiar TOKEN_SECRET invalida todos.
 const API_TOKEN_HORAS = 12;
 
-function firmarTokenApi_(usuario, rol) {
+// n (nombre y apellido de la cuenta) lo usa Publicadores para que un
+// publicador vea y guarde solo SUS datos personales (S4).
+function firmarTokenApi_(usuario, rol, nombre) {
   const secreto = PropertiesService.getScriptProperties().getProperty('TOKEN_SECRET');
   if (!secreto) return '';
-  const payload = JSON.stringify({ u: String(usuario || ''), r: String(rol || ''), exp: Date.now() + API_TOKEN_HORAS * 3600 * 1000 });
+  const payload = JSON.stringify({ u: String(usuario || ''), r: String(rol || ''), n: String(nombre || ''), exp: Date.now() + API_TOKEN_HORAS * 3600 * 1000 });
   const parte = Utilities.base64Encode(payload, Utilities.Charset.UTF_8);
   const firma = Utilities.base64Encode(Utilities.computeHmacSha256Signature(parte, secreto, Utilities.Charset.UTF_8));
   return parte + '.' + firma;

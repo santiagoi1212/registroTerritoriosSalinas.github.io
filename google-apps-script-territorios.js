@@ -481,6 +481,55 @@ function jsonpOut_(callback, obj) {
 }
 
 /* ======================= WebApp endpoints ======================= */
+/* ======================= Sesión (S3) ======================= */
+// Mismo token firmado que emite el login (google-apps-script-auth.js,
+// firmarTokenApi_) y verifica Publicadores: base64(JSON {u, r, n, exp}) +
+// "." + base64(HMAC-SHA256). Hace falta la propiedad del script TOKEN_SECRET
+// (Configuración del proyecto > Propiedades del script) con EXACTAMENTE el
+// mismo valor que en Auth. Sin ella se rechaza todo lo que pide sesión.
+function firmaHmac_(texto, secreto) {
+  return Utilities.base64Encode(Utilities.computeHmacSha256Signature(texto, secreto, Utilities.Charset.UTF_8));
+}
+
+function igualesSinFiltrarTiempo_(a, b) {
+  a = String(a || '');
+  b = String(b || '');
+  if (a.length !== b.length) return false;
+  let res = 0;
+  for (let i = 0; i < a.length; i++) res |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return res === 0;
+}
+
+// Devuelve { ok: true, usuario, rol, nombre } o { ok: false, codigo, error }.
+function verificarSesion_(token) {
+  const secreto = PropertiesService.getScriptProperties().getProperty('TOKEN_SECRET');
+  if (!secreto) return { ok: false, codigo: 'sin_secreto', error: 'Falta configurar TOKEN_SECRET en las Propiedades del script.' };
+  if (!token) return { ok: false, codigo: 'sin_sesion', error: 'Falta la sesión: cerrá sesión y volvé a entrar al portal.' };
+
+  const partes = String(token).split('.');
+  if (partes.length !== 2 || !partes[0] || !partes[1] ||
+      !igualesSinFiltrarTiempo_(firmaHmac_(partes[0], secreto), partes[1])) {
+    return { ok: false, codigo: 'token_invalido', error: 'Sesión inválida: volvé a iniciar sesión.' };
+  }
+  let datos;
+  try {
+    datos = JSON.parse(Utilities.newBlob(Utilities.base64Decode(partes[0])).getDataAsString('UTF-8'));
+  } catch (err) {
+    return { ok: false, codigo: 'token_invalido', error: 'Sesión inválida: volvé a iniciar sesión.' };
+  }
+  if (!datos || typeof datos.exp !== 'number' || datos.exp <= Date.now()) {
+    return { ok: false, codigo: 'sesion_vencida', error: 'Tu sesión venció: volvé a iniciar sesión.' };
+  }
+  return { ok: true, usuario: String(datos.u || ''), rol: String(datos.r || '').trim().toLowerCase(), nombre: String(datos.n || '') };
+}
+
+// Todo lo que escribe pide sesión (el mapa solo se usa desde el portal).
+// Borrar y asignar personales, además, admin según el TOKEN, no según el
+// user/role que mande el navegador (eso se podía falsificar).
+function rechazoSesion_(sesion) {
+  return { ok: false, codigo: sesion.codigo, error: sesion.error };
+}
+
 function doPost(e) {
   try {
     const p = (e && e.parameter) || {};
@@ -490,14 +539,15 @@ function doPost(e) {
     const obj = JSON.parse(raw);
     const op = String(obj.op || '').trim();
 
+    const sesion = verificarSesion_(obj.token);
+    if (!sesion.ok) return jsonOut_(rechazoSesion_(sesion));
+
     // ✅ ADMIN: delete_last
     if (op === 'delete_last') {
       const id   = canonId_(obj.id);
-      const user = obj.user;
-      const role = obj.role;
 
       if (!id) throw new Error('Falta id');
-      if (!isAdmin_(user, role)) throw new Error('No autorizado');
+      if (!isAdmin_(sesion.usuario, sesion.rol)) throw new Error('No autorizado');
 
       const hit = findLastRegistroRowById_(id);
       if (!hit.exists) {
@@ -526,10 +576,10 @@ function doPost(e) {
 
     // ✅ ADMIN: territorio personal
     if (op === 'personal_asignar' || op === 'personal_quitar') {
-      if (!isAdmin_(obj.user, obj.role)) throw new Error('No autorizado');
+      if (!isAdmin_(sesion.usuario, sesion.rol)) throw new Error('No autorizado');
       const persona = op === 'personal_asignar' ? String(obj.persona || '').trim() : '';
       if (op === 'personal_asignar' && !persona) throw new Error('Falta la persona');
-      const personales = setPersonal_(obj.territorio, persona, obj.user, obj.manzanas, obj.todas);
+      const personales = setPersonal_(obj.territorio, persona, sesion.usuario, obj.manzanas, obj.todas);
       return jsonOut_({ ok: true, personales });
     }
 
@@ -578,9 +628,14 @@ function doGet(e) {
     // ✅ Registrar también por GET si viene payload (igual que antes)
     if (p.payload) {
       // Las operaciones (op) van solo por POST; por GET solo se registra una manzana.
-      let opGet = '';
-      try { opGet = String(JSON.parse(p.payload).op || ''); } catch (x) {}
+      let opGet = '', tokenGet = '';
+      try { const o = JSON.parse(p.payload); opGet = String(o.op || ''); tokenGet = o.token; } catch (x) {}
       if (opGet) throw new Error('Usá POST para la operación ' + opGet);
+      const sesion = verificarSesion_(tokenGet);
+      if (!sesion.ok) {
+        const out = rechazoSesion_(sesion);
+        return p.callback ? jsonpOut_(p.callback, out) : jsonOut_(out);
+      }
       const d = parsePayload_(e);
       writeToRegistroColB_(d);
       const cantidad = countIdInRegistroColB_(d.id);
