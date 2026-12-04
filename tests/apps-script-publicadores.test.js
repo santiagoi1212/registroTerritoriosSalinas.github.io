@@ -8,8 +8,12 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { crearEntorno, cargarScript, leerRespuesta } = require("./helpers/apps-script-falso");
+const { PROPIEDADES_PRUEBA, tokenFirmado } = require("./helpers/sesion-falsa");
 
 const ARCHIVO = path.join(__dirname, "..", "google-apps-script-publicadores.js");
+const ARCHIVO_AUTH = path.join(__dirname, "..", "google-apps-script-auth.js");
+const AHORA = 1_800_000_000_000; // reloj inicial del simulador
+const UNA_HORA = 3600 * 1000;
 const ID_PLANILLA = "10iAtM2jSdqSOZ6ot0u-OILEm58BrO9dbnK_Lp4ks3qk";
 const ENCABEZADOS = ["Grupo", "Nombre", "Sexo", "Estado", "DPA", "LinkDPA", "FechaVenceDPA", "UsoDatos", "LinkAutorizacion", "DatosPersonales", "DatosPersonalesFecha", "Notas"];
 const FUNCIONES = ["doGet", "doPost"];
@@ -39,11 +43,18 @@ function preparar(opciones) {
       Publicadores: opciones.publicadores || publicadores(3),
       Respuestas: opciones.respuestas || respuestas(6, 3),
     },
-  });
+  }, { propiedades: opciones.propiedades || PROPIEDADES_PRUEBA });
   const gas = cargarScript(ARCHIVO, entorno, FUNCIONES);
-  const get = (action) => leerRespuesta(gas.doGet({ parameter: { action } }));
-  const post = (data) => leerRespuesta(gas.doPost({ postData: { type: "text/plain", contents: JSON.stringify(data) }, parameter: {} }));
-  return { entorno, gas, get, post, hoja: () => entorno.planillas[ID_PLANILLA].hoja("Publicadores") };
+  // Por defecto los pedidos van con sesión de admin válida; los tests de
+  // sesión pasan su propio token (o null = sin token).
+  const tokenAdmin = tokenFirmado({ rol: "admin", exp: AHORA + 12 * UNA_HORA });
+  const get = (action, extra) => leerRespuesta(gas.doGet({ parameter: Object.assign({ action, token: tokenAdmin }, extra) }));
+  const postCon = (token, data) => {
+    const cuerpo = token === null ? data : Object.assign({}, data, { token });
+    return leerRespuesta(gas.doPost({ postData: { type: "text/plain", contents: JSON.stringify(cuerpo) }, parameter: {} }));
+  };
+  const post = (data) => postCon(tokenAdmin, data);
+  return { entorno, gas, get, post, postCon, hoja: () => entorno.planillas[ID_PLANILLA].hoja("Publicadores") };
 }
 
 // --- Caché del servidor: cuánto se lee de la planilla ---
@@ -159,4 +170,141 @@ test("eliminarPublicador: borra solo esa fila", () => {
   assert.equal(post({ action: "eliminarPublicador", nombre: "Persona Numero 2" }).ok, true);
   const nombres = hoja()._datos.slice(1).map(f => f[1]);
   assert.deepEqual(nombres, ["Persona Numero 1", "Persona Numero 3"]);
+});
+
+// --- Sesión: token firmado del login (mejora S1 de docs/MEJORAS.md) ---
+
+const token = (rol, venceEn) => tokenFirmado({ usuario: "persona", rol, exp: AHORA + (venceEn === undefined ? UNA_HORA : venceEn) });
+
+test("sesión: sin token, toda acción de doPost se rechaza y no escribe nada", () => {
+  const { entorno, postCon, hoja } = preparar();
+  const acciones = [
+    { action: "eliminarPublicador", nombre: "Persona Numero 1" },
+    { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "5" },
+    { action: "agregarPublicador", nombre: "Intruso", grupo: "1" },
+    { action: "guardarDatosPersonales", nombre: "Persona Numero 1", direccion: "x" },
+    { action: "subirDocumento", nombre: "Persona Numero 1", tipo: "DPA", fileBase64: "" },
+    { action: "importarRespuestas", filas: [] },
+    { action: "algoQueNoExiste" },
+  ];
+  acciones.forEach(a => {
+    const r = postCon(null, a);
+    assert.equal(r.ok, false, a.action);
+    assert.equal(r.codigo, "sin_sesion", a.action);
+  });
+  assert.equal(entorno.contadores.escrituras, 0);
+  assert.equal(entorno.contadores.aperturas, 0, "ni siquiera abre la planilla");
+  assert.equal(hoja()._datos.length, 4);
+});
+
+test("sesión: un pedido rechazado no borra la caché del servidor", () => {
+  const { entorno, get, postCon } = preparar();
+  get("publicadoresDetalle");
+  postCon(null, { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "5" });
+  entorno.reiniciarContadores();
+  get("publicadoresDetalle");
+  assert.equal(entorno.contadores.aperturas, 0);
+});
+
+test("sesión: token vencido se rechaza", () => {
+  const { postCon, entorno } = preparar();
+  const t = token("admin", UNA_HORA);
+  assert.equal(postCon(t, { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "5" }).ok, true, "todavía vigente");
+  entorno.avanzarReloj(UNA_HORA + 1);
+  const r = postCon(t, { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "4" });
+  assert.equal(r.ok, false);
+  assert.equal(r.codigo, "sesion_vencida");
+});
+
+test("sesión: firma inválida (otro secreto, o datos cambiados a mano) se rechaza", () => {
+  const { postCon } = preparar();
+  const otroSecreto = tokenFirmado({ rol: "admin", exp: AHORA + UNA_HORA, secreto: "otro" });
+  assert.equal(postCon(otroSecreto, { action: "eliminarPublicador", nombre: "Persona Numero 1" }).codigo, "token_invalido");
+
+  // Un publicador se "asciende" a admin cambiando el JSON: la firma ya no coincide.
+  const [, firma] = token("publicador").split(".");
+  const falsificado = Buffer.from(JSON.stringify({ u: "persona", r: "admin", exp: AHORA + UNA_HORA })).toString("base64") + "." + firma;
+  assert.equal(postCon(falsificado, { action: "eliminarPublicador", nombre: "Persona Numero 1" }).codigo, "token_invalido");
+
+  assert.equal(postCon("basura", { action: "eliminarPublicador", nombre: "Persona Numero 1" }).codigo, "token_invalido");
+});
+
+test("sesión: rol insuficiente", () => {
+  const { postCon, hoja } = preparar();
+  const capitan = token("capitan");
+  const publicador = token("publicador");
+
+  // eliminar e importar respuestas: solo admin
+  assert.equal(postCon(capitan, { action: "eliminarPublicador", nombre: "Persona Numero 1" }).codigo, "sin_permiso");
+  assert.equal(postCon(capitan, { action: "importarRespuestas", filas: [] }).codigo, "sin_permiso");
+  // ediciones: admin o capitán, no publicador
+  assert.equal(postCon(publicador, { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "5" }).codigo, "sin_permiso");
+  assert.equal(postCon(publicador, { action: "agregarPublicador", nombre: "X", grupo: "1" }).codigo, "sin_permiso");
+  // acción desconocida: se trata como solo admin
+  assert.equal(postCon(capitan, { action: "algoQueNoExiste" }).codigo, "sin_permiso");
+  assert.equal(hoja()._datos.length, 4, "nada se borró ni agregó");
+});
+
+test("sesión: token válido con el rol justo pasa", () => {
+  const { postCon, hoja } = preparar();
+  assert.equal(postCon(token("capitan"), { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "5" }).ok, true);
+  assert.equal(postCon(token("Capitan"), { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "4" }).ok, true, "el rol no distingue mayúsculas");
+  assert.equal(postCon(token("admin"), { action: "eliminarPublicador", nombre: "Persona Numero 3" }).ok, true);
+  assert.equal(hoja()._datos.length, 3);
+});
+
+test("sesión: guardarDatosPersonales alcanza con cualquier usuario logueado", () => {
+  const { postCon } = preparar();
+  const r = postCon(token("publicador"), { action: "guardarDatosPersonales", nombre: "Persona Numero 1", direccion: "Calle 1" });
+  assert.notEqual(r.codigo, "sin_permiso");
+  assert.notEqual(r.codigo, "sin_sesion");
+});
+
+test("sesión: ?action=datosPersonales y publicadoresDetalle exigen token; ?action=publicadores no", () => {
+  const { get } = preparar();
+  ["datosPersonales", "publicadoresDetalle"].forEach(action => {
+    const r = get(action, { token: undefined, nombre: "Persona Numero 1" });
+    assert.equal(r.status, "error", action);
+    assert.equal(r.codigo, "sin_sesion", action);
+    assert.equal(get(action, { token: token("publicador", -1), nombre: "Persona Numero 1" }).codigo, "sesion_vencida", action);
+    assert.equal(get(action, { token: token("publicador"), nombre: "Persona Numero 1" }).codigo, undefined, action + ": pasa la sesión");
+  });
+  assert.equal(get("publicadoresDetalle", { token: token("publicador") }).status, "ok");
+  // lista grupo/nombre del formulario de informes, que se usa sin login
+  assert.equal(get("publicadores", { token: undefined }).status, "ok");
+});
+
+test("sesión: el envío de informes (FormData) sigue abierto sin login", () => {
+  const { gas, entorno } = preparar();
+  const r = leerRespuesta(gas.doPost({
+    postData: { type: "multipart/form-data", contents: "" },
+    parameter: { grupo: "1", nombre: "Persona Numero 1", mes: "enero", anio: "2027", participo: "Si" },
+  }));
+  assert.equal(r.status, "ok");
+  assert.equal(entorno.planillas[ID_PLANILLA].hoja("Respuestas")._datos.length, 8);
+});
+
+test("sesión: sin TOKEN_SECRET configurado se rechaza todo (no queda abierto por olvido)", () => {
+  const { postCon, get } = preparar({ propiedades: {} });
+  assert.equal(postCon(token("admin"), { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "5" }).codigo, "sin_secreto");
+  assert.equal(get("datosPersonales", { nombre: "Persona Numero 1" }).codigo, "sin_secreto");
+});
+
+test("sesión: el token que firma el login (google-apps-script-auth.js) lo acepta Publicadores", () => {
+  const { entorno, postCon } = preparar();
+  const auth = cargarScript(ARCHIVO_AUTH, entorno, ["firmarTokenApi_", "API_TOKEN_HORAS"]);
+  const t = auth.firmarTokenApi_("capitan1", "capitan");
+  assert.ok(t, "con TOKEN_SECRET cargado, el login emite apiToken");
+  assert.equal(t, tokenFirmado({ usuario: "capitan1", rol: "capitan", exp: AHORA + auth.API_TOKEN_HORAS * UNA_HORA }),
+    "mismo formato que el helper de los tests");
+  assert.equal(postCon(t, { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "5" }).ok, true);
+  assert.equal(postCon(t, { action: "eliminarPublicador", nombre: "Persona Numero 1" }).codigo, "sin_permiso");
+  entorno.avanzarReloj(auth.API_TOKEN_HORAS * UNA_HORA);
+  assert.equal(postCon(t, { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "4" }).codigo, "sesion_vencida");
+});
+
+test("sesión: sin TOKEN_SECRET el login no emite apiToken (y no se rompe)", () => {
+  const entorno = crearEntorno({ [ID_PLANILLA]: { Publicadores: publicadores(1) } });
+  const auth = cargarScript(ARCHIVO_AUTH, entorno, ["firmarTokenApi_"]);
+  assert.equal(auth.firmarTokenApi_("x", "admin"), "");
 });

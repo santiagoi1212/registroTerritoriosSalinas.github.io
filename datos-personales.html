@@ -8,6 +8,7 @@
 <title>Datos Personales · Portal Salinas</title>
 
 <script src="./app-config.js"></script>
+<script src="./app-auth.js"></script>
 <script src="./app-publicadores.js"></script>
 
 <style>
@@ -443,7 +444,7 @@ async function rellenarConDatosPrevios(persona){
   estadoNombre.textContent = '✔ Uso de Datos al día. Buscando datos cargados anteriormente…';
   btnEnviar.disabled = true;
   try {
-    const res = await fetch(cfg.PUBLICADORES_API_URL + '?action=datosPersonales&nombre=' + encodeURIComponent(persona.nombre) + '&t=' + Date.now(), { cache: 'no-store' });
+    const res = await fetch(cfg.PUBLICADORES_API_URL + '?action=datosPersonales&nombre=' + encodeURIComponent(persona.nombre) + '&token=' + encodeURIComponent(window.PublicadoresApp.tokenApi()) + '&t=' + Date.now(), { cache: 'no-store' });
     const data = await res.json();
     if (personaSeleccionada !== persona) return; // cambió la selección mientras cargaba
     if (!data || data.status !== 'ok') throw new Error((data && data.message) || 'Error al cargar');
@@ -496,7 +497,7 @@ formDatos.addEventListener('submit', async (e) => {
     return;
   }
 
-  const datos = { action: 'guardarDatosPersonales', nombre: personaSeleccionada.nombre };
+  const datos = { action: 'guardarDatosPersonales', nombre: personaSeleccionada.nombre, token: window.PublicadoresApp.tokenApi() };
   CAMPOS_TEXTO.forEach(campo => {
     const input = document.getElementById('f-' + campo);
     if (input) datos[campo] = input.value.trim();

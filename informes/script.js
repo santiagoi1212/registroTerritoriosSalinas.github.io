@@ -81,9 +81,15 @@ creditoInput.addEventListener("keydown", soloDecimales);
 creditoInput.addEventListener("input", (e) => sanearInput(e, true));
 creditoInput.addEventListener("paste", (e) => setTimeout(() => sanearInput(e, true)));
 
+// Token firmado del login del portal (app-auth.js), si hay sesión abierta.
+function tokenSesion() {
+  return (window.AuthApp && typeof AuthApp.getApiToken === "function" && AuthApp.getApiToken()) || "";
+}
+
 function urlPublicadores() {
   const separador = SCRIPT_URL.includes("?") ? "&" : "?";
-  return SCRIPT_URL + separador + "action=publicadores";
+  const token = tokenSesion();
+  return SCRIPT_URL + separador + "action=publicadores" + (token ? "&token=" + encodeURIComponent(token) : "");
 }
 
 // Caché en localStorage de la lista grupo/nombre: es la que tarda en
@@ -360,6 +366,12 @@ form.addEventListener("submit", async (e) => {
     "comentarios",
     participo === "Si" ? document.getElementById("comentarios").value : ""
   );
+
+  // El formulario se usa sin iniciar sesión, pero si hay una sesión abierta
+  // en el portal se manda el token (por si el Apps Script se configura para
+  // exigirla: INFORME_REQUIERE_SESION en google-apps-script-publicadores.js).
+  const token = tokenSesion();
+  if (token) datos.append("token", token);
 
   btnEnviar.disabled = true;
   mostrarMensaje("Enviando...", "");

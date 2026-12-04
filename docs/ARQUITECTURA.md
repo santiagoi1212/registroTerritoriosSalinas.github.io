@@ -45,8 +45,32 @@ puede usar cualquiera.
 | Enviar informe | `informes/index.html` | todos | Publicadores |
 | Traslado | `traslado.html` | todos | Traslado |
 
-Los roles se controlan **en el navegador** (`app-auth.js` y el menú de
-`index.html`). Ver la sección de seguridad en [MEJORAS.md](MEJORAS.md).
+El menú de `index.html` y `app-auth.js` ocultan secciones según el rol, pero
+eso es solo **en el navegador**. Lo que de verdad frena es el backend:
+
+## Sesión y permisos en los backends
+
+- **Auth** (`google-apps-script-auth.js`): el login devuelve `token` (vive
+  en la caché de ese script; se usa para el registro de accesos) y
+  `apiToken`, un token **firmado con HMAC-SHA256** con usuario, rol y
+  vencimiento (12 h), usando la propiedad del script `TOKEN_SECRET`.
+- **Publicadores** (`google-apps-script-publicadores.js`): verifica el
+  `apiToken` con el mismo `TOKEN_SECRET` (`verificarSesion_`) en cada
+  `doPost` y en `?action=datosPersonales` / `?action=publicadoresDetalle`, y
+  rechaza si falta, venció, la firma no coincide o el rol no alcanza (tabla
+  de permisos en [MEJORAS.md](MEJORAS.md#s1-el-backend-de-publicadores-pide-sesión--hecho)).
+  Quedan abiertos, a propósito, el envío de informes y la lista
+  `?action=publicadores`, porque el formulario de informes se usa sin login
+  (`INFORME_REQUIERE_SESION` los cierra).
+- En el sitio, `AuthApp.getApiToken()` da el token; `app-publicadores.js`
+  lo expone como `PublicadoresApp.tokenApi()` y `publicadores.html` lo
+  agrega a cada pedido con `conToken()`.
+- Territorios, Traslado y Votaciones todavía **no** piden sesión (ver S3 en
+  [MEJORAS.md](MEJORAS.md)).
+
+`TOKEN_SECRET` va en *Configuración del proyecto → Propiedades del script*
+de **los dos** proyectos (Auth y Publicadores) con el mismo valor; nunca en
+el código.
 
 ## Archivos principales
 
@@ -134,4 +158,6 @@ planilla entera**. Los tests de estrés miden dónde está ese límite (ver
    `Code.gs`): copiar el archivo al editor de Apps Script, guardar, y en
    *Implementar → Gestionar implementaciones → editar → Nueva versión*. La URL
    no cambia.
+   Si cambia el formato del token de sesión, publicar **Auth y Publicadores
+   juntos**; si es un proyecto nuevo, cargarle antes `TOKEN_SECRET`.
 3. Correr los tests antes: `npm test` (ver [TESTS.md](TESTS.md)).

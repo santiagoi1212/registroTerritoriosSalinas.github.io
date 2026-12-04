@@ -9,12 +9,18 @@
 "use strict";
 
 const fs = require("node:fs");
+const crypto = require("node:crypto");
 
 const LIMITE_CACHE_BYTES = 100 * 1024;
 
 function crearContadores() {
   return { aperturas: 0, lecturas: 0, celdasLeidas: 0, escrituras: 0, cachePutsRechazados: 0 };
 }
+
+// Apps Script maneja los bytes como Byte[] de Java: enteros con signo
+// (-128..127). Se reproduce igual para no ocultar errores de conversión.
+const aBytesConSigno = (buf) => Array.from(buf, b => (b > 127 ? b - 256 : b));
+const aBuffer = (x) => (typeof x === "string" ? Buffer.from(x, "utf8") : Buffer.from(x.map(b => b & 0xff)));
 
 // --- Hojas y planillas en memoria ---
 function crearHoja(nombre, filas, contadores, sheetId) {
@@ -141,10 +147,22 @@ function crearEntorno(planillasPorId, opciones) {
       },
     },
     Utilities: {
+      Charset: { UTF_8: "UTF-8" },
+      computeHmacSha256Signature: (valor, clave) =>
+        aBytesConSigno(crypto.createHmac("sha256", aBuffer(clave)).update(aBuffer(valor)).digest()),
+      base64Encode: (datos) => aBuffer(datos).toString("base64"),
+      base64Decode: (texto) => aBytesConSigno(Buffer.from(String(texto), "base64")),
+      newBlob: (bytes) => ({ getDataAsString: () => aBuffer(bytes).toString("utf8") }),
       formatDate: (d) => {
         const p = (n) => String(n).padStart(2, "0");
         return p(d.getDate()) + "/" + p(d.getMonth() + 1) + "/" + d.getFullYear();
       },
+    },
+    // Date.now() y new Date() sin argumentos siguen al reloj simulado
+    // (avanzarReloj), así se pueden probar vencimientos (tokens, caché).
+    Date: class FechaSimulada extends Date {
+      constructor(...args) { if (args.length) super(...args); else super(ahora()); }
+      static now() { return ahora(); }
     },
     Session: { getScriptTimeZone: () => "America/Montevideo" },
     Logger: { log: () => {} },

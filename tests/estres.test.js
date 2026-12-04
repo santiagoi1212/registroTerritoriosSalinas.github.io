@@ -18,6 +18,10 @@ const { loadEstadoActividad } = require("./helpers/load-estado-actividad");
 const { loadPublicadoresApp } = require("./load-publicadores-app");
 const { instalarGoogleFalso, configurar } = require("./helpers/google-falso");
 const { crearEntorno, cargarScript, leerRespuesta, LIMITE_CACHE_BYTES } = require("./helpers/apps-script-falso");
+const { PROPIEDADES_PRUEBA, tokenFirmado } = require("./helpers/sesion-falsa");
+// publicadoresDetalle exige sesión: un token válido de admin (el reloj del
+// simulador arranca en 1.8e12 ms).
+const PEDIDO_DETALLE = { parameter: { action: "publicadoresDetalle", token: tokenFirmado({ exp: 1_900_000_000_000 }) } };
 
 const GAS_PUBLICADORES = path.join(__dirname, "..", "google-apps-script-publicadores.js");
 const GAS_INFORMES = path.join(__dirname, "..", "informes-predicacion", "apps-script", "Code.gs");
@@ -140,9 +144,9 @@ function planillaPublicadores(n, filasRespuestas) {
 }
 
 function bytesRespuestaDetalle(n) {
-  const entorno = crearEntorno(planillaPublicadores(n, 0));
+  const entorno = crearEntorno(planillaPublicadores(n, 0), { propiedades: PROPIEDADES_PRUEBA });
   const gas = cargarScript(GAS_PUBLICADORES, entorno, ["doGet"]);
-  return Buffer.byteLength(JSON.stringify(leerRespuesta(gas.doGet({ parameter: { action: "publicadoresDetalle" } })).publicadores), "utf8");
+  return Buffer.byteLength(JSON.stringify(leerRespuesta(gas.doGet(PEDIDO_DETALLE)).publicadores), "utf8");
 }
 
 test("estrés: con cuántos publicadores la respuesta deja de entrar en la caché de Google (100 KB)", (t) => {
@@ -153,18 +157,18 @@ test("estrés: con cuántos publicadores la respuesta deja de entrar en la cach�
 });
 
 test("estrés: por encima del límite, cada pedido vuelve a leer la planilla entera", () => {
-  const entorno = crearEntorno(planillaPublicadores(800, 100));
+  const entorno = crearEntorno(planillaPublicadores(800, 100), { propiedades: PROPIEDADES_PRUEBA });
   const gas = cargarScript(GAS_PUBLICADORES, entorno, ["doGet"]);
-  for (let i = 0; i < 5; i++) gas.doGet({ parameter: { action: "publicadoresDetalle" } });
+  for (let i = 0; i < 5; i++) gas.doGet(PEDIDO_DETALLE);
   assert.equal(entorno.contadores.cachePutsRechazados, 5, "Google rechaza guardar la respuesta las 5 veces");
   assert.equal(entorno.contadores.aperturas, 10, "5 pedidos x 2 aperturas: no hay ahorro");
 });
 
 test("estrés: armar publicadoresDetalle lee TODA la pestaña Respuestas (crece con cada informe)", (t) => {
   const celdas = (filas) => {
-    const entorno = crearEntorno(planillaPublicadores(150, filas));
+    const entorno = crearEntorno(planillaPublicadores(150, filas), { propiedades: PROPIEDADES_PRUEBA });
     const gas = cargarScript(GAS_PUBLICADORES, entorno, ["doGet"]);
-    const { ms } = medir(() => gas.doGet({ parameter: { action: "publicadoresDetalle" } }));
+    const { ms } = medir(() => gas.doGet(PEDIDO_DETALLE));
     return { celdas: entorno.contadores.celdasLeidas, ms };
   };
   const unAnio = celdas(150 * 12);

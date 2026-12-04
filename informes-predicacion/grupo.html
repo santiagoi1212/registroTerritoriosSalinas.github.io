@@ -545,7 +545,7 @@
       var res = await fetch(url, {
         method: 'POST', credentials: 'omit',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'importarRespuestas', filas: filas })
+        body: JSON.stringify({ action: 'importarRespuestas', filas: filas, token: AuthApp.getApiToken() || '' })
       });
       var data = await res.json();
       if (!data || !data.ok) throw new Error((data && data.error) || 'Error al registrar');
