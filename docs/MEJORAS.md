@@ -8,7 +8,7 @@ Ordenadas por prioridad. La columna **Estado** dice cuáles ya están hechas
 | S1 | Pedir sesión en el backend de Publicadores | Seguridad: datos personales y borrado accesibles sin login | ✅ Hecha (hay que configurar `TOKEN_SECRET` y publicar, ver S1) |
 | S3 | Pedir sesión en Territorios y Traslado | Igual que S1, en los otros backends que escriben | Pendiente |
 | S4 | Un publicador puede leer los datos personales de cualquiera | `?action=datosPersonales` solo pide estar logueado | Pendiente |
-| S2 | Login por POST, no por GET | La contraseña viaja en la URL | Pendiente |
+| S2 | Login por POST, no por GET | La contraseña viajaba en la URL | ✅ Hecha (hay que publicar Auth antes que el sitio) |
 | M1 | Comprimir o partir la respuesta de `?action=cache` | Su caché del servidor no se usaba nunca | ✅ Hecha |
 | M7 | Una sola caché de `?action=cache` en el navegador | 4 pantallas pedían lo mismo, 2 sin vencimiento | ✅ Hecha |
 | M3 | Compartir el pedido en curso | Pedidos duplicados al loguearse | ✅ Hecha |
@@ -113,13 +113,20 @@ puede leer los de cualquier otro. Opción: que `?action=datosPersonales` sea
 solo admin/capitán, salvo que el nombre pedido sea el del propio usuario
 (hoy el usuario del login no está atado a un nombre de la planilla).
 
-### S2. La contraseña viaja en la URL
+### S2. La contraseña viajaba en la URL ✅
 
-`app-auth.js` hace el login con
-`GET ...?op=login&username=...&password=...`. Las URLs quedan en el historial
-del navegador, en registros de Google y en proxies. Conviene mandarlo por
-`POST` con el cuerpo en `text/plain`, como ya hace `publicadores.html`, y que
-`doPost` del script de Auth atienda `login`.
+`app-auth.js` hacía el login con
+`GET ...?op=login&username=...&password=...`, y las URLs quedan en el
+historial del navegador, en registros de Google y en proxies. Ahora manda
+`POST` con `{op:"login", username, password}` en el cuerpo (`text/plain`,
+como `publicadores.html`, para evitar el preflight de CORS) y el `doPost` del
+script de Auth lo atiende. El `GET ?op=login` ya no inicia sesión: contesta
+`login_por_post`.
+
+Orden para publicar: **primero Auth** (nueva versión de la implementación
+existente) y **después el sitio**. Si el sitio sale antes, nadie puede entrar
+hasta que se publique Auth (el portal avisa "El servidor de login no está
+actualizado"). Tests en `tests/apps-script-auth.test.js`.
 
 ---
 

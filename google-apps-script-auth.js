@@ -16,8 +16,13 @@
 // doGet en archivos distintos, uno pisaba al otro sin avisar).
 //
 // Qué hace cada parte:
-//   - doGet ?op=login       : login real del portal (GET, como ya lo llama
-//                             app-auth.js).
+//   - doPost {op:'login'}   : login real del portal. Va por POST para que
+//                             la contraseña no quede en la URL (historial,
+//                             registros de Google, proxies).
+//   - doGet ?op=login       : ya NO inicia sesión (la contraseña viajaba en la
+//                             URL); contesta 'login_por_post' para que el
+//                             navegador con una versión vieja del sitio pida
+//                             recargar.
 //   - doGet ?op=validate    : valida un token temporal (código previo, sin
 //                             cambios).
 //   Además, el login devuelve `apiToken`: un token firmado con HMAC
@@ -600,7 +605,8 @@ function doGet(e) {
 
     // --- Login / portal Salinas ---
     if (op === 'login') {
-      return jsonResponse_(apiLogin(params.username, params.password));
+      // El login va por POST (ver doPost). No se lee la contraseña de la URL.
+      return jsonResponse_({ ok: false, error: 'login_por_post', message: 'Actualizá la página (Cmd/Ctrl + Shift + R) y volvé a iniciar sesión.' });
     }
     if (op === 'log') {
       return jsonResponse_(apiLog_(params));
@@ -637,6 +643,9 @@ function doGet(e) {
 function doPost(e) {
   try {
     const data = e.postData && JSON.parse(e.postData.contents);
+    if (data && data.op === 'login') {
+      return jsonResponse_(apiLogin(data.username, data.password));
+    }
     if (data && data.action) {
       switch (data.action) {
         case 'listarUsuarios':    return jsonResponse_(accionListarUsuarios_(data));

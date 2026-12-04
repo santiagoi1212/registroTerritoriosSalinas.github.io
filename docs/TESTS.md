@@ -23,6 +23,7 @@ Necesita Node 18 o más nuevo.
 | `tests/estado-actividad.test.js` | La regla Activo / Irregular / Inactivo, el aviso "pasa a inactivo el mes que viene" y la lista de inactivos que se sacan del padrón. |
 | `tests/consultas-google.test.js` | **Cuántas consultas a Google** hace el sitio al cargar Publicadores: primera carga, recargas, caché vencida, Refrescar, ediciones, errores y reintentos. |
 | `tests/apps-script-publicadores.test.js` | El backend de Publicadores corriendo sobre un Apps Script simulado: cuántas veces abre y lee la planilla, que la caché del servidor funcione y se borre al editar, y las acciones de Organizar grupos (mover, quitar del grupo, agregar, eliminar). También la **sesión** (S1): sin token, token vencido, firma falsificada, rol insuficiente, token válido, y que el token que firma el login lo acepte Publicadores. |
+| `tests/apps-script-auth.test.js` | El login del backend de Auth: va por POST, rechaza claves incorrectas, el GET ya no inicia sesión, se anota en Accesos y devuelve el `apiToken` firmado. |
 | `tests/informes-cache.test.js` | La caché compartida de Informes de predicación (`informes-cache.js`): una consulta sirve para todas las pantallas, pedidos simultáneos y entre pestañas, errores. |
 | `tests/estres.test.js` | **Pruebas de estrés**: miles de publicadores, años de informes, 50 cargas simultáneas con fallas, y que las respuestas grandes entren comprimidas (o partidas) en la caché de Google. |
 
@@ -33,7 +34,7 @@ Necesita Node 18 o más nuevo.
   demoras.
 - `tests/helpers/apps-script-falso.js` simula los servicios de Apps Script
   (`SpreadsheetApp`, `CacheService`, `PropertiesService`, `LockService`,
-  `ContentService`, y de `Utilities` el HMAC y base64) para correr los `.gs` del backend bajo Node. Cuenta
+  `ContentService`, y de `Utilities` el HMAC, SHA-256, UUID y base64) para correr los `.gs` del backend bajo Node. Cuenta
   aperturas de planilla, lecturas y celdas leídas, y respeta el límite real de
   100 KB por clave de `CacheService`. No simula cuotas diarias ni tiempos de
   Google. `Date.now()` sigue al reloj simulado (`avanzarReloj`), para probar

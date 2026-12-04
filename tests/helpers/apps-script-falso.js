@@ -162,6 +162,10 @@ function crearEntorno(planillasPorId, opciones) {
     },
     Utilities: {
       Charset: { UTF_8: "UTF-8" },
+      DigestAlgorithm: { SHA_256: "sha256" },
+      computeDigest: (algoritmo, valor) =>
+        aBytesConSigno(crypto.createHash(algoritmo).update(aBuffer(valor)).digest()),
+      getUuid: () => crypto.randomUUID(),
       computeHmacSha256Signature: (valor, clave) =>
         aBytesConSigno(crypto.createHmac("sha256", aBuffer(clave)).update(aBuffer(valor)).digest()),
       newBlob: (datos, tipo) => crearBlob(aBuffer(datos), tipo),

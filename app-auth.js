@@ -185,15 +185,18 @@
       return { ok:false, message:"No hay AUTH_API_URL configurada" };
     }
 
-    // tu backend actual de login con ?op=login...
-    const fullUrl = url
-      + "?op=login"
-      + "&username=" + encodeURIComponent(user)
-      + "&password=" + encodeURIComponent(pass);
-
+    // Login por POST: la contraseña va en el cuerpo, no en la URL (así no
+    // queda en el historial ni en los registros). text/plain evita el
+    // preflight de CORS, que Apps Script no atiende.
     let data;
     try{
-      const r = await fetch(fullUrl, { method:"GET", cache:"no-store" });
+      const r = await fetch(url, {
+        method: "POST",
+        cache: "no-store",
+        credentials: "omit",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ op: "login", username: user, password: pass })
+      });
       data = await r.json();
     } catch(err){
       console.error("login error", err);
@@ -201,6 +204,11 @@
       return { ok:false, message:"Error de red al iniciar sesión" };
     }
 
+    if (data && data.error === "use_action_via_GET"){
+      // El Apps Script de Auth todavía tiene la versión que solo acepta GET.
+      window.showToast?.("El servidor de login no está actualizado. Avisale al administrador.");
+      return { ok:false, message:"El servidor de login no está actualizado" };
+    }
     if (!data || !data.ok){
       window.showToast?.("Usuario o contraseña inválidos");
       return { ok:false, message:"Usuario o contraseña inválidos" };

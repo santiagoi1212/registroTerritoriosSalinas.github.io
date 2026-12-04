@@ -50,7 +50,8 @@ eso es solo **en el navegador**. Lo que de verdad frena es el backend:
 
 ## Sesión y permisos en los backends
 
-- **Auth** (`google-apps-script-auth.js`): el login devuelve `token` (vive
+- **Auth** (`google-apps-script-auth.js`): el login va por `POST` (la
+  contraseña no viaja en la URL) y devuelve `token` (vive
   en la caché de ese script; se usa para el registro de accesos) y
   `apiToken`, un token **firmado con HMAC-SHA256** con usuario, rol y
   vencimiento (12 h), usando la propiedad del script `TOKEN_SECRET`.
