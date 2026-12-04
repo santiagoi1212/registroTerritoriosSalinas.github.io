@@ -161,6 +161,28 @@ test("cargarEstadoActividad: calcula activo/irregular/inactivo igual que el widg
   assert.equal(estados.get("cami inactiva").code, "inactivo");
 });
 
+test("cargarEstadoActividad: irregular con 5 meses seguidos sin participar pasa a inactivo el mes siguiente", async () => {
+  const app = loadPublicadoresApp();
+  const base = 2026 * 12 + 5; // junio 2026 = el más viejo; noviembre 2026 = el más nuevo
+  const filasDe = (nombre, participaciones) =>
+    participaciones.map((participo, i) => ({ nombre, periodKey: base + i, participo }));
+  const rows = [
+    ...filasDe("Dani Proximo", [true, false, false, false, false, false]),
+    ...filasDe("Eli Cuatro", [true, true, false, false, false, false]),
+  ];
+  global.fetch = async () => ({ ok: true, json: async () => ({ rows }) });
+
+  const estados = await app.cargarEstadoActividad("https://fake.example/api");
+  const dani = estados.get("dani proximo");
+  assert.equal(dani.code, "irregular");
+  assert.equal(dani.proximoInactivo, true);
+  assert.equal(app.nombreMes(dani.mesSiguiente), "diciembre 2026");
+  assert.match(app.alertaActividadHtml(dani), /alerta-roja/);
+  assert.match(app.alertaActividadHtml(dani), /diciembre 2026/);
+
+  assert.equal(estados.get("eli cuatro").proximoInactivo, false);
+});
+
 test("renderResumen: escribe los totales y conteos correctos", () => {
   const app = loadPublicadoresApp();
   const personas = [

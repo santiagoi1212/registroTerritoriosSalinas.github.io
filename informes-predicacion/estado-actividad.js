@@ -10,6 +10,8 @@
 //   - 6 meses seguidos (desde el más reciente) sin participar -> Inactivo
 //   - 2 o más sin participar en la ventana -> Irregular
 //   - Si todavía no hay 6 meses suyos -> Falta información.
+//   - Irregular con 5 meses seguidos sin participar (los más recientes) ->
+//     proximoInactivo: si el mes siguiente tampoco participa, pasa a Inactivo.
 //
 // Un INACTIVO deja de contarse como publicador: EstadoActividad.sinInactivos()
 // lo saca del padrón (roster) para que no entre en ningún cálculo (totales,
@@ -63,7 +65,12 @@
       var est = consecutivos >= 6 ? { code: 'inactivo', label: 'Inactivo' }
         : (consecutivos >= 2 || total >= 2) ? { code: 'irregular', label: 'Irregular' }
         : { code: 'activo', label: 'Activo' };
-      estados.set(p.nombre, Object.assign(est, { sinParticipar: total, seguidos: consecutivos }, base));
+      // 5 seguidos: si el mes siguiente tampoco participa, llega a 6 -> Inactivo.
+      var proximoInactivo = est.code === 'irregular' && consecutivos === 5;
+      estados.set(p.nombre, Object.assign(est, {
+        sinParticipar: total, seguidos: consecutivos, proximoInactivo: proximoInactivo,
+        mesSiguiente: proximoInactivo ? ventana[0] + 1 : null
+      }, base));
     });
     return estados;
   }
@@ -71,10 +78,11 @@
   // Copia de la caché sin los inactivos en el padrón. Agrega:
   //   inactivos:   [{grupo, nombre, estado, ...detalle}]
   //   irregulares: [{grupo, nombre, estado, ...detalle}]
+  //   proximosInactivos: irregulares que pasan a inactivo el mes siguiente
   function sinInactivos(data) {
     if (!data) return data;
     var estados = calcular(data.roster, data.rows);
-    var activos = [], inactivos = [], irregulares = [];
+    var activos = [], inactivos = [], irregulares = [], proximosInactivos = [];
     (data.roster || []).forEach(function (p) {
       var e = estados.get(p.nombre);
       var item = Object.assign({}, p, { actividad: e });
@@ -82,9 +90,10 @@
       else {
         activos.push(p);
         if (e && e.code === 'irregular') irregulares.push(item);
+        if (e && e.proximoInactivo) proximosInactivos.push(item);
       }
     });
-    return Object.assign({}, data, { roster: activos, inactivos: inactivos, irregulares: irregulares, estadosActividad: estados });
+    return Object.assign({}, data, { roster: activos, inactivos: inactivos, irregulares: irregulares, proximosInactivos: proximosInactivos, estadosActividad: estados });
   }
 
   global.EstadoActividad = { participoEnMes: participoEnMes, calcular: calcular, sinInactivos: sinInactivos, periodos: periodos };

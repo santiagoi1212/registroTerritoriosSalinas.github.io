@@ -1313,6 +1313,9 @@ function renderEstadisticas(){
   // "No autoriza" no cuenta como pendiente: ya se notificó la decisión.
   const listaUsoDatos = personasStats.filter(p => !p.usoDatos && !p.usoDatosNo).sort(porNombre);
   const listaDatosPersonales = personasStats.filter(p => !p.datosPersonales).sort(porNombre);
+  // Irregulares con 5 meses seguidos sin participar: si el mes siguiente
+  // tampoco participan, pasan a Inactivo.
+  const listaProximosInactivos = personasStats.filter(p => p.actividad && p.actividad.proximoInactivo).sort(porNombre);
 
   function renderItemAlerta(p, nivel, razon){
     return `
@@ -1341,6 +1344,8 @@ function renderEstadisticas(){
   const htmlAlertas = `
     <div class="stats-box">
       <h3>Publicadores que requieren atención</h3>
+      ${listaProximosInactivos.length ? renderListaAlerta('Pasan a inactivos el mes que viene si no participan', 'roja', listaProximosInactivos,
+          p => `5 meses seguidos sin participar · falta ${window.PublicadoresApp.nombreMes(p.actividad.mesSiguiente)}`) : ''}
       ${renderListaAlerta('Sin DPA / DPA vencido', 'roja', listaDpa, p => p.dpa ? 'DPA vencido' : 'DPA pendiente')}
       ${renderListaAlerta('DPA por vencer pronto', 'amarilla', listaDpaPorVencer, 'DPA por vencer')}
       ${renderListaAlerta('Uso de Datos pendiente', 'roja', listaUsoDatos, 'Uso de Datos pendiente')}

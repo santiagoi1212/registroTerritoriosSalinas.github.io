@@ -70,6 +70,11 @@
   .leyenda span{ display:inline-flex; align-items:center; gap:6px; }
   .leyenda i{ width:18px; height:8px; border-radius:4px; display:inline-block; }
 
+  .alerta-proximos{ background:rgba(239,68,68,.12); border:1px solid var(--crit); border-radius:12px; padding:12px 14px; margin:0 0 16px; }
+  .alerta-proximos b{ color:var(--crit); }
+  .alerta-proximos ul{ margin:6px 0 0; padding-left:20px; }
+  .irregulares .persona.proximo{ border-left-color:var(--crit); background:rgba(239,68,68,.08); }
+  .persona .tag-proximo{ color:var(--crit); font-size:12.5px; font-weight:600; }
   .vacio{ color:var(--good); font-weight:600; font-size:14px; padding:6px 0; }
   .estado-carga{ color:var(--muted); padding:30px 0; text-align:center; }
   .pie{ color:var(--muted); font-size:12.5px; margin-top:18px; }
@@ -94,6 +99,7 @@
       <span><i style="background:var(--crit);opacity:.85"></i> Informó que no participó</span>
       <span><i style="border:1.5px dashed var(--crit)"></i> No informó</span>
     </div>
+    <div id="alerta-proximos"></div>
     <div id="salida"><div class="estado-carga">Cargando…</div></div>
     <p class="pie" id="pie"></p>
   </div>
@@ -160,10 +166,12 @@
     var extra = tipo === 'irregular'
       ? '<b>' + e.sinParticipar + '</b> de 6 meses sin participar' + (e.seguidos >= 2 ? ' · <b>' + e.seguidos + '</b> seguidos (los últimos)' : '') + ' · '
       : '';
-    return '<div class="persona">' +
+    var proximo = tipo === 'irregular' && e.proximoInactivo;
+    return '<div class="persona' + (proximo ? ' proximo' : '') + '">' +
       '<div class="fila1"><span class="nombre">' + esc(p.nombre) + '</span>' +
       '<span class="grupo">Grupo ' + esc(p.grupo) + '</span>' +
-      (p.estado ? '<span class="estado">· ' + esc(p.estado) + '</span>' : '') + '</div>' +
+      (p.estado ? '<span class="estado">· ' + esc(p.estado) + '</span>' : '') +
+      (proximo ? '<span class="tag-proximo">⛔ Pasa a inactivo si no participa en ' + esc(mesLargo(e.mesSiguiente)) + '</span>' : '') + '</div>' +
       tiraMeses(e) +
       '<div class="detalle">' + extra + ultimo + '</div>' +
       '</div>';
@@ -182,6 +190,15 @@
     var irregulares = limpio.irregulares.filter(deGrupo).sort(function (a, b) {
       return (b.actividad.seguidos - a.actividad.seguidos) || (b.actividad.sinParticipar - a.actividad.sinParticipar) || porNombre(a, b);
     });
+
+    // Alerta arriba: irregulares que pasan a inactivos el mes siguiente.
+    var proximos = limpio.proximosInactivos.filter(deGrupo).sort(porNombre);
+    document.getElementById('alerta-proximos').innerHTML = proximos.length
+      ? '<div class="alerta-proximos">⛔ <b>' + proximos.length + ' irregular(es) pasan a inactivos en ' +
+          esc(mesLargo(proximos[0].actividad.mesSiguiente)) + '</b> si no participan (ya llevan 5 meses seguidos sin participar):<ul>' +
+          proximos.map(function (p) { return '<li>' + esc(p.nombre) + ' <span class="grupo">· Grupo ' + esc(p.grupo) + '</span></li>'; }).join('') +
+        '</ul></div>'
+      : '';
 
     var cuenta = function (lista, g) { return lista.filter(function (p) { return p.grupo === g; }).length; };
     document.getElementById('tabs').innerHTML =

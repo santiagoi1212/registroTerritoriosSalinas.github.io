@@ -215,8 +215,22 @@
     });
 
     if (consecutivosNo >= 6) return { code: "inactivo", label: "Inactivo" };
-    if (consecutivosNo >= 2 || totalNo >= 2) return { code: "irregular", label: "Irregular" };
+    if (consecutivosNo >= 2 || totalNo >= 2) {
+      // 5 seguidos sin participar: si el mes siguiente tampoco participa,
+      // llega a 6 y pasa a Inactivo.
+      const proximoInactivo = consecutivosNo === 5;
+      return {
+        code: "irregular", label: "Irregular", seguidos: consecutivosNo, proximoInactivo,
+        mesSiguiente: proximoInactivo ? ventana[0] + 1 : null
+      };
+    }
     return { code: "activo", label: "Activo" };
+  }
+
+  // periodKey = año * 12 + mes (0-11), como en informes-predicacion.
+  const MESES_LARGOS = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+  function nombreMes(periodKey) {
+    return periodKey == null ? "" : MESES_LARGOS[periodKey % 12] + " " + Math.floor(periodKey / 12);
   }
 
   // Devuelve un Map nombre-normalizado -> {code,label} para todos los
@@ -261,6 +275,9 @@
 
   function alertaActividadHtml(actividad) {
     if (!actividad || actividad.code === "activo" || actividad.code === "sin-info") return "";
+    if (actividad.proximoInactivo) {
+      return ` <span class="alerta-dpa alerta-roja tooltip" tabindex="0" data-tooltip="Irregular: 5 meses seguidos sin participar. Si no participa en ${nombreMes(actividad.mesSiguiente)}, pasa a Inactivo">⚠</span>`;
+    }
     const cls = actividad.code === "inactivo" ? "alerta-roja" : "alerta-amarilla";
     return ` <span class="alerta-dpa ${cls} tooltip" tabindex="0" data-tooltip="${actividad.label} en la predicación">⚠</span>`;
   }
@@ -616,6 +633,7 @@
     parseEstados,
     cargarEstadoActividad,
     alertaActividadHtml,
+    nombreMes,
     esInactivo,
     sinInactivos,
     cargarDatosPublicadores,
