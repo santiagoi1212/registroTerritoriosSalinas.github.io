@@ -484,7 +484,7 @@ document.getElementById('btnLogout').addEventListener('click', () => {
   // para que el próximo login sí dispare una carga fresca.
   homeStatsFrameIniciado = false;
   const frame = document.getElementById('home-stats-frame');
-  if (frame) frame.src = '';
+  if (frame) frame.src = 'about:blank';
   renderPortalUI();
 });
 
@@ -732,7 +732,9 @@ function iniciarHomeStatsFrame(){
   // "Iniciá sesión desde el portal" ahí adentro. publicadores.html además
   // reintenta solo una vez si igual llega a pasar (ver su DOMContentLoaded).
   setTimeout(() => {
-    document.getElementById('home-stats-frame').src = './publicadores.html?vista=estadisticas';
+    // La marca de tiempo hace que cada carga sea una URL nueva: Safari no
+    // recargaba el iframe si se le volvía a poner la misma URL de antes.
+    document.getElementById('home-stats-frame').src = './publicadores.html?vista=estadisticas&t=' + Date.now();
   }, 0);
 }
 
@@ -760,7 +762,7 @@ function renderPortalUI(){
   if (logged && portalLogueadoAntes === false){
     homeStatsFrameIniciado = false;
     const statsFrame = document.getElementById('home-stats-frame');
-    if (statsFrame) statsFrame.src = '';
+    if (statsFrame) statsFrame.src = 'about:blank';
     const embedFrame = document.getElementById('embed-frame');
     if (embedFrame){ embedFrame.src = 'about:blank'; embedFrame.dataset.src = ''; }
   }
