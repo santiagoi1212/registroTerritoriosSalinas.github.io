@@ -110,7 +110,10 @@ necesitan la propiedad `TOKEN_SECRET` con el mismo valor que Auth.
   piden admin **según el token** (`isAdmin_(sesion.usuario, sesion.rol)`):
   antes alcanzaba con que el navegador mandara `role: "admin"`. Leer el mapa
   (`stats_rt`, `registros`, `op=last`) sigue abierto.
-- **Traslado** (`google-apps-script-traslado.js`, `TRASLADO_API_URL`):
+- **Traslado** (`google-apps-script-traslado.js`, `TRASLADO_API_URL`) —
+  **en pausa, sin uso** (diciembre 2026): el código nuevo está en el
+  repositorio pero el script publicado sigue con la versión anterior. Antes
+  de volver a usarlo, cargarle `TOKEN_SECRET` y publicar la versión nueva:
   anotarse (`add`) queda **abierto**, porque `transporte.html` se comparte
   por link (`REGISTRO_TRANSPORTE_URL`, en la copia de ngdesignstudio.com) y
   puede usarse sin login. Modificar y borrar piden sesión. Para exigirla
