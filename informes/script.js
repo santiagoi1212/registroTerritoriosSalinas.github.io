@@ -1,5 +1,5 @@
 // Reemplazá esta URL por la de tu Web App de Google Apps Script (ver README.md)
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwdKsaQza0aTEzpsfHLdOwik1BH3cEhUEHoYiDeLpgnQ2ekFUirw2ztMaly48lRjcRu/exec";
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyTNEI8IV_Fi7rMcE3TxUhUHiviEWsRHVe2MDz61aFmSjYhempUq892nZQ6QkCjCRPL/exec";
 
 const form = document.getElementById("form-predicacion");
 const grupoSelect = document.getElementById("grupo");

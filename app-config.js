@@ -16,13 +16,13 @@ window.APP_CONFIG = {
       // subir/borrar el DPA y el Uso de Datos desde el modal de Publicadores.
       // Dejar vacío si todavía no se desplegó: el modal muestra los datos igual,
       // solo sin la opción de subir/borrar.
-      PUBLICADORES_API_URL: 'https://script.google.com/macros/s/AKfycbwdKsaQza0aTEzpsfHLdOwik1BH3cEhUEHoYiDeLpgnQ2ekFUirw2ztMaly48lRjcRu/exec',
+      PUBLICADORES_API_URL: 'https://script.google.com/macros/s/AKfycbyTNEI8IV_Fi7rMcE3TxUhUHiviEWsRHVe2MDz61aFmSjYhempUq892nZQ6QkCjCRPL/exec',
 
       // Apps Script del widget "Informes de predicación" (ver
       // informes-predicacion/apps-script/Code.gs). Se usa acá para leer el
       // estado de actividad (Activo/Irregular/Inactivo) de cada publicador
       // y mostrarlo en el listado de Publicadores.
-      INFORMES_PREDICACION_API_URL: 'https://script.google.com/macros/s/AKfycbznuLplCadjhHpGRysU4xj1WfcAKPLty0faOsa__Gjm6Bu7zDr-FzshzNzeeGZXo0Fv/exec',
+      INFORMES_PREDICACION_API_URL: 'https://script.google.com/macros/s/AKfycby7gYOXXCOk6BJVfV3nh1oz9D0kOWoKWJz0ECZ7FS1as4WEKVXlkRKfuKo23TI4RCEK/exec',
 
       // Apps Script de Traslado (ver google-apps-script-traslado.js): guarda
       // Pedidos, Ofrecimientos y Asignaciones en pestañas separadas. Lo usan
