@@ -7,7 +7,7 @@ Ordenadas por prioridad. La columna **Estado** dice cuáles ya están hechas
 |---|---|---|---|
 | S1 | Pedir sesión en el backend de Publicadores | Seguridad: datos personales y borrado accesibles sin login | ✅ Hecha (hay que configurar `TOKEN_SECRET` y publicar, ver S1) |
 | S3 | Pedir sesión en Territorios y Traslado | Igual que S1, en los otros backends que escriben | ✅ Hecha (hay que cargar `TOKEN_SECRET` y publicar, ver S3) |
-| S4 | Un publicador podía leer los datos personales de cualquiera | `?action=datosPersonales` solo pedía estar logueado | ✅ Hecha (publicar Auth y Publicadores juntos) |
+| S4 | Un publicador podía leer los datos personales de cualquiera | `?action=datosPersonales` solo pedía estar logueado | ⏸️ Apagada a pedido (05/12/2026): datos personales abiertos sin sesión; se vuelve con `DATOS_PERSONALES_REQUIERE_SESION = true` |
 | S2 | Login por POST, no por GET | La contraseña viajaba en la URL | ✅ Hecha (hay que publicar Auth antes que el sitio) |
 | M1 | Comprimir o partir la respuesta de `?action=cache` | Su caché del servidor no se usaba nunca | ✅ Hecha |
 | M7 | Una sola caché de `?action=cache` en el navegador | 4 pantallas pedían lo mismo, 2 sin vencimiento | ✅ Hecha |
@@ -125,7 +125,14 @@ necesitan la propiedad `TOKEN_SECRET` con el mismo valor que Auth.
 - `mapa.html`, `traslado.html` y `transporte.html` mandan
   `AuthApp.getApiToken()` en cada escritura.
 
-### S4. Datos personales: cada publicador solo los suyos ✅
+### S4. Datos personales: cada publicador solo los suyos ⏸️
+
+> **Apagada el 05/12/2026 a pedido:** datos personales se completa desde la
+> pantalla de inicio sin iniciar sesión, así que quedó abierto (cualquiera
+> ve y cambia los datos de cualquiera). Todo lo de abajo sigue en el código
+> y vuelve poniendo `DATOS_PERSONALES_REQUIERE_SESION = true` en el script
+> de Publicadores.
+
 
 `?action=datosPersonales` y `guardarDatosPersonales` aceptan admin/capitán
 para cualquiera; los demás solo si el nombre pedido es **el suyo**: el

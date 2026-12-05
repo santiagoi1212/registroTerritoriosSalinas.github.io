@@ -205,9 +205,12 @@ function crearEntorno(planillasPorId, opciones) {
 
 // Evalúa un archivo de Apps Script con los servicios falsos y devuelve las
 // funciones pedidas.
-function cargarScript(archivo, entorno, funciones) {
+// `transformar` (opcional) cambia el código antes de evaluarlo, p. ej. para
+// probar el script con una constante de configuración en otro valor.
+function cargarScript(archivo, entorno, funciones, transformar) {
   const nombres = Object.keys(entorno.globals);
-  const codigo = fs.readFileSync(archivo, "utf8") +
+  const fuente = fs.readFileSync(archivo, "utf8");
+  const codigo = (transformar ? transformar(fuente) : fuente) +
     "\nreturn {" + funciones.join(",") + "};\n//# sourceURL=" + archivo;
   // eslint-disable-next-line no-new-func
   return new Function(...nombres, codigo)(...nombres.map(n => entorno.globals[n]));

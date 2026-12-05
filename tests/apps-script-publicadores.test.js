@@ -44,7 +44,15 @@ function preparar(opciones) {
       Respuestas: opciones.respuestas || respuestas(6, 3),
     },
   }, { propiedades: opciones.propiedades || PROPIEDADES_PRUEBA });
-  const gas = cargarScript(ARCHIVO, entorno, FUNCIONES);
+  // datosConSesion: prueba el modo S4 (DATOS_PERSONALES_REQUIERE_SESION = true).
+  const transformar = opciones.datosConSesion
+    ? (codigo) => {
+        const viejo = "const DATOS_PERSONALES_REQUIERE_SESION = false;";
+        if (codigo.indexOf(viejo) === -1) throw new Error("No está " + viejo);
+        return codigo.replace(viejo, "const DATOS_PERSONALES_REQUIERE_SESION = true;");
+      }
+    : null;
+  const gas = cargarScript(ARCHIVO, entorno, FUNCIONES, transformar);
   // Por defecto los pedidos van con sesión de admin válida; los tests de
   // sesión pasan su propio token (o null = sin token).
   const tokenAdmin = tokenFirmado({ rol: "admin", exp: AHORA + 12 * UNA_HORA });
@@ -56,6 +64,36 @@ function preparar(opciones) {
   const post = (data) => postCon(tokenAdmin, data);
   return { entorno, gas, get, post, postCon, hoja: () => entorno.planillas[ID_PLANILLA].hoja("Publicadores") };
 }
+
+// --- Datos personales sin sesión (DATOS_PERSONALES_REQUIERE_SESION = false) ---
+test("datos personales abiertos: sin token se lee la lista, se leen y se guardan los datos de cualquiera", () => {
+  const { get, postCon, entorno } = preparar();
+  const lista = get("listaDatosPersonales", { token: undefined });
+  assert.equal(lista.status, "ok");
+  assert.equal(lista.publicadores.length, 3);
+  assert.deepEqual(Object.keys(lista.publicadores[0]).sort(), ["Grupo", "Nombre", "UsoDatos"],
+    "la lista pública no trae DPA, notas ni links");
+  const datos = get("datosPersonales", { token: undefined, nombre: "Persona Numero 1" });
+  assert.notEqual(datos.codigo, "sin_sesion");
+  entorno.reiniciarContadores();
+  const r = postCon(null, { action: "guardarDatosPersonales", nombre: "Persona Numero 2", direccion: "Calle 1" });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.ok(entorno.contadores.escrituras > 0);
+});
+
+test("datos personales abiertos: el resto de Publicadores sigue pidiendo sesión", () => {
+  const { get, postCon } = preparar();
+  assert.equal(get("publicadoresDetalle", { token: undefined }).codigo, "sin_sesion");
+  ["actualizarDatosPersonalesAdmin", "cambiarGrupo", "eliminarPublicador"].forEach(action => {
+    assert.equal(postCon(null, { action, nombre: "Persona Numero 1" }).codigo, "sin_sesion", action);
+  });
+});
+
+test("datos personales con sesión: la lista pública también pide sesión", () => {
+  const { get } = preparar({ datosConSesion: true });
+  assert.equal(get("listaDatosPersonales", { token: undefined }).codigo, "sin_sesion");
+  assert.equal(get("listaDatosPersonales").status, "ok");
+});
 
 // --- Caché del servidor: cuánto se lee de la planilla ---
 
@@ -233,7 +271,7 @@ test("eliminarPublicador: borra solo esa fila", () => {
 const token = (rol, venceEn, nombre) => tokenFirmado({ usuario: "persona", rol, nombre: nombre || "", exp: AHORA + (venceEn === undefined ? UNA_HORA : venceEn) });
 
 test("sesión: sin token, toda acción de doPost se rechaza y no escribe nada", () => {
-  const { entorno, postCon, hoja } = preparar();
+  const { entorno, postCon, hoja } = preparar({ datosConSesion: true });
   const acciones = [
     { action: "eliminarPublicador", nombre: "Persona Numero 1" },
     { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "5" },
@@ -387,7 +425,7 @@ test("capitán: agregar y eliminar publicadores son del admin", () => {
 });
 
 test("capitán: datos personales solo de su grupo", () => {
-  const { get } = preparar({ publicadores: publicadores(7) });
+  const { get } = preparar({ datosConSesion: true, publicadores: publicadores(7) });
   const t = capitanDe("Persona Numero 1");
   assert.equal(get("datosPersonales", { token: t, nombre: "Persona Numero 6" }).codigo, undefined);
   assert.equal(get("datosPersonales", { token: t, nombre: "Persona Numero 2" }).codigo, "otra_persona");
@@ -404,7 +442,7 @@ test("sesión: guardarDatosPersonales alcanza con cualquier usuario logueado, si
 // --- Rol "territorios": como un publicador (además del mapa completo) ---
 
 test("rol territorios: ve su grupo y sus propios datos personales, como un publicador", () => {
-  const { get, postCon } = preparar({ publicadores: publicadores(7) });
+  const { get, postCon } = preparar({ datosConSesion: true, publicadores: publicadores(7) });
   const t = token("territorios", undefined, "Persona Numero 1");
   assert.deepEqual(get("publicadoresDetalle", { token: t }).publicadores.map(p => p.Nombre).sort(), ["Persona Numero 1", "Persona Numero 6"]);
   assert.equal(get("datosPersonales", { token: t, nombre: "Persona Numero 1" }).codigo, undefined);
@@ -416,14 +454,14 @@ test("rol territorios: ve su grupo y sus propios datos personales, como un publi
 // --- S4: un publicador solo ve y guarda sus propios datos personales ---
 
 test("S4: un publicador no puede leer los datos personales de otro", () => {
-  const { get } = preparar();
+  const { get } = preparar({ datosConSesion: true });
   const propio = token("publicador", undefined, "Persona Numero 1");
   assert.equal(get("datosPersonales", { token: propio, nombre: "Persona Numero 2" }).codigo, "otra_persona");
   assert.equal(get("datosPersonales", { token: propio, nombre: "Persona Numero 1" }).codigo, undefined, "los propios pasan");
 });
 
 test("S4: el propio nombre coincide sin importar mayúsculas, tildes ni orden", () => {
-  const { get } = preparar();
+  const { get } = preparar({ datosConSesion: true });
   for (const n of ["persona numero 1", "PERSONA NÚMERO 1", "Numero 1 Persona", "  Persona   Numero 1 "]) {
     assert.equal(get("datosPersonales", { token: token("publicador", undefined, n), nombre: "Persona Numero 1" }).codigo, undefined, n);
   }
@@ -432,19 +470,19 @@ test("S4: el propio nombre coincide sin importar mayúsculas, tildes ni orden", 
 });
 
 test("S4: cuenta sin nombre (o token viejo sin n) no ve datos de nadie", () => {
-  const { get } = preparar();
+  const { get } = preparar({ datosConSesion: true });
   assert.equal(get("datosPersonales", { token: token("publicador"), nombre: "Persona Numero 1" }).codigo, "otra_persona");
   assert.equal(get("datosPersonales", { token: token("publicador"), nombre: "" }).codigo, "otra_persona");
 });
 
 test("S4: el admin ve y guarda los datos de cualquiera", () => {
-  const { get, postCon } = preparar();
+  const { get, postCon } = preparar({ datosConSesion: true });
   assert.equal(get("datosPersonales", { token: token("admin"), nombre: "Persona Numero 2" }).codigo, undefined);
   assert.notEqual(postCon(token("admin"), { action: "guardarDatosPersonales", nombre: "Persona Numero 2", direccion: "x" }).codigo, "otra_persona");
 });
 
 test("S4: un publicador no puede guardar datos personales a nombre de otro (y no se escribe nada)", () => {
-  const { postCon, entorno } = preparar();
+  const { postCon, entorno } = preparar({ datosConSesion: true });
   const antes = entorno.contadores.escrituras;
   const r = postCon(token("publicador", undefined, "Persona Numero 1"), { action: "guardarDatosPersonales", nombre: "Persona Numero 2", direccion: "x" });
   assert.equal(r.codigo, "otra_persona");
@@ -452,7 +490,7 @@ test("S4: un publicador no puede guardar datos personales a nombre de otro (y no
 });
 
 test("sesión: ?action=datosPersonales y publicadoresDetalle exigen token; ?action=publicadores no", () => {
-  const { get } = preparar();
+  const { get } = preparar({ datosConSesion: true });
   ["datosPersonales", "publicadoresDetalle"].forEach(action => {
     const r = get(action, { token: undefined, nombre: "Persona Numero 1" });
     assert.equal(r.status, "error", action);
@@ -476,7 +514,7 @@ test("sesión: el envío de informes (FormData) sigue abierto sin login", () => 
 });
 
 test("sesión: sin TOKEN_SECRET configurado se rechaza todo (no queda abierto por olvido)", () => {
-  const { postCon, get } = preparar({ propiedades: {} });
+  const { postCon, get } = preparar({ datosConSesion: true, propiedades: {} });
   assert.equal(postCon(token("admin"), { action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "5" }).codigo, "sin_secreto");
   assert.equal(get("datosPersonales", { nombre: "Persona Numero 1" }).codigo, "sin_secreto");
 });

@@ -38,7 +38,7 @@ puede usar cualquiera.
 | Organizar grupos | `publicadores.html?vista=grupos` | admin, capitán | Publicadores + Informes |
 | Usuarios | `publicadores.html?vista=usuarios` | admin | Auth |
 | Estadísticas (se ve en el Inicio) | `publicadores.html?vista=estadisticas` | admin, capitán | Publicadores + Informes |
-| Datos personales | `datos-personales.html` | todos | Publicadores |
+| Datos personales | `datos-personales.html` | todos, también sin sesión | Publicadores |
 | Informes de predicación | `informes-predicacion/index.html` | admin, capitán | Informes |
 | Por grupo | `informes-predicacion/grupo.html` | todos | Informes |
 | Inactivos e irregulares | `informes-predicacion/inactivos.html` | admin, capitán | Informes |
@@ -91,8 +91,12 @@ Para un rol que vea SOLO algunas secciones: agregarlo a `ACCESOS_POR_ROL` en
 - En el sitio, `AuthApp.getApiToken()` da el token; `app-publicadores.js`
   lo expone como `PublicadoresApp.tokenApi()` y `publicadores.html` lo
   agrega a cada pedido con `conToken()`.
-- Los datos personales los ven y guardan admin/capitán, o la persona misma
-  (nombre y apellido de la cuenta = nombre en la planilla; S4).
+- **Datos personales quedan abiertos sin sesión** (decisión del 05/12/2026,
+  `DATOS_PERSONALES_REQUIERE_SESION = false`): cualquiera con el link ve y
+  guarda los datos de cualquiera. `?action=listaDatosPersonales` da grupo,
+  nombre y Uso de Datos sin sesión. Con la constante en `true` vuelve S4:
+  admin/capitán, o la persona misma (nombre y apellido de la cuenta = nombre
+  en la planilla).
 - **Territorios** pide sesión para toda escritura y admin (según el token)
   para borrar y asignar personales. **Traslado** pide sesión para modificar
   y borrar; anotarse queda abierto. Leer sigue abierto en los dos (S3).

@@ -244,7 +244,30 @@ let personaSeleccionada = null;
 // nombre (el de su cuenta de login). El backend lo exige igual; esto es para
 // no ofrecer algo que después se rechaza.
 const sesionActual = (window.AuthApp && AuthApp.getSesionGuardada && AuthApp.getSesionGuardada()) || {};
-const ELIGE_CUALQUIERA = ['admin', 'capitan'].includes(String(sesionActual.role || '').toLowerCase());
+// Sin sesión (acceso desde la pantalla de inicio del portal) se elige
+// cualquier nombre: el Apps Script lo permite mientras
+// DATOS_PERSONALES_REQUIERE_SESION esté en false.
+const SIN_SESION = !(window.PublicadoresApp && window.PublicadoresApp.tokenApi());
+const ELIGE_CUALQUIERA = SIN_SESION || ['admin', 'capitan'].includes(String(sesionActual.role || '').toLowerCase());
+
+// Lista mínima (grupo, nombre, Uso de Datos) que el Apps Script da sin sesión.
+async function cargarListaSinSesion(){
+  const cfg = window.APP_CONFIG || {};
+  const res = await fetch(cfg.PUBLICADORES_API_URL + '?action=listaDatosPersonales&t=' + Date.now(), { cache: 'no-store' });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const data = await res.json();
+  if (!data || data.status !== 'ok') throw new Error((data && (data.message || data.error)) || 'Error al cargar la lista');
+  return (data.publicadores || []).map(r => {
+    const uso = String(r.UsoDatos || '').trim().toLowerCase();
+    const usoDatos = uso.startsWith('si') || uso.startsWith('sí') || uso === 's';
+    return {
+      grupo: String(r.Grupo || '').trim(),
+      nombre: String(r.Nombre || '').trim(),
+      usoDatos,
+      usoDatosNo: !usoDatos && /^no\b/.test(uso)
+    };
+  }).filter(p => p.grupo && p.nombre);
+}
 let personaPropia = null;
 
 // Mismo criterio que claveNombreSinOrden_ del Apps Script de Publicadores.
@@ -299,6 +322,18 @@ async function cargarPersonas(){
   }
   aviso.style.display = 'none';
 
+  if (SIN_SESION){
+    try {
+      aplicarPersonas(await cargarListaSinSesion());
+      preseleccionarDesdeUrl();
+    } catch (err){
+      console.error(err);
+      aviso.style.display = 'block';
+      aviso.textContent = 'No se pudo cargar la lista de publicadores.';
+    }
+    return;
+  }
+
   // Si este navegador ya tiene la lista guardada (de esta página o de
   // Publicadores), se muestra al instante aunque esté vencida y se refresca
   // de fondo; solo se espera a la red si no hay nada guardado.
@@ -323,6 +358,7 @@ async function cargarPersonas(){
 }
 
 async function refrescarPersonasDeFondo(){
+  if (SIN_SESION) return;
   try {
     aplicarPersonas(await window.PublicadoresApp.cargarPublicadores());
   } catch (err){

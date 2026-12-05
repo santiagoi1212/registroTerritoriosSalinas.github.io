@@ -226,6 +226,16 @@ const ROLES_POR_ACCION = {
 // poner esto en true (el formulario ya manda el token si hay sesión).
 const INFORME_REQUIERE_SESION = false;
 
+// Datos personales (datos-personales.html) también se usa SIN iniciar
+// sesión (acceso desde la pantalla de inicio del portal, pedido del
+// 05/12/2026). Mientras esté en false:
+//  - ?action=listaDatosPersonales (grupo, nombre y Uso de Datos) queda abierta,
+//  - ?action=datosPersonales devuelve los datos de cualquier persona,
+//  - guardarDatosPersonales acepta el envío de cualquiera para cualquier nombre.
+// O sea: cualquiera con el link puede ver y cambiar los datos de cualquiera.
+// Para volver a exigir sesión (cada uno solo los suyos), poner esto en true.
+const DATOS_PERSONALES_REQUIERE_SESION = false;
+
 function firmaHmac_(texto, secreto) {
   return Utilities.base64Encode(Utilities.computeHmacSha256Signature(texto, secreto, Utilities.Charset.UTF_8));
 }
@@ -349,6 +359,9 @@ function autorizarPost_(e) {
   const pedido = leerPedidoPost_(e);
   if (pedido.tipo === "informe") {
     return INFORME_REQUIERE_SESION ? verificarSesion_(pedido.token, CUALQUIER_ROL) : { ok: true };
+  }
+  if (pedido.accion === "guardarDatosPersonales" && !DATOS_PERSONALES_REQUIERE_SESION) {
+    return { ok: true };
   }
   const roles = Object.prototype.hasOwnProperty.call(ROLES_POR_ACCION, pedido.accion)
     ? ROLES_POR_ACCION[pedido.accion]
@@ -474,11 +487,26 @@ function doGet(e) {
         publicadores: grupo ? todos.filter(p => String(p.Grupo || "").trim() === grupo) : [],
       });
     }
+    if (e.parameter.action === "listaDatosPersonales") {
+      // Lo mínimo para el formulario de datos personales sin sesión: a qué
+      // grupo pertenece cada uno y si tiene el Uso de Datos aprobado.
+      if (DATOS_PERSONALES_REQUIERE_SESION) {
+        const auth = verificarSesion_(e.parameter.token, CUALQUIER_ROL);
+        if (!auth.ok) return respuestaRechazo_(auth);
+      }
+      const lista = obtenerPublicadoresDetalleConCache_().map(p => ({
+        Grupo: p.Grupo, Nombre: p.Nombre, UsoDatos: p.UsoDatos,
+      }));
+      return respuesta({ status: "ok", publicadores: lista });
+    }
     if (e.parameter.action === "datosPersonales") {
-      // Datos de salud, dirección y teléfonos: admin/capitán, o la persona misma (S4).
-      const auth = verificarSesion_(e.parameter.token, CUALQUIER_ROL);
-      if (!auth.ok) return respuestaRechazo_(auth);
-      if (!puedeVerDatosDe_(auth, e.parameter.nombre)) return respuestaRechazo_(RECHAZO_OTRA_PERSONA);
+      // Datos de salud, dirección y teléfonos. Con DATOS_PERSONALES_REQUIERE_SESION
+      // en true: admin/capitán, o la persona misma (S4). En false: cualquiera.
+      if (DATOS_PERSONALES_REQUIERE_SESION) {
+        const auth = verificarSesion_(e.parameter.token, CUALQUIER_ROL);
+        if (!auth.ok) return respuestaRechazo_(auth);
+        if (!puedeVerDatosDe_(auth, e.parameter.nombre)) return respuestaRechazo_(RECHAZO_OTRA_PERSONA);
+      }
       const r = obtenerDatosPersonalesDePersona_(e.parameter.nombre);
       return respuesta({ status: r.ok ? "ok" : "error", datos: r.datos, message: r.error });
     }

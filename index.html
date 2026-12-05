@@ -172,6 +172,7 @@
     background:var(--accent-soft); border:1px solid var(--border); color:var(--text); font-weight:600; font-size:15px;
   }
   .home-rapido:hover{ border-color:var(--accent); }
+  .locked-rapidos{ grid-template-columns:1fr; margin-top:10px; text-align:left; }
   .home-rapido .home-rapido-icono{ font-size:24px; }
   .home-rapido small{ display:block; font-weight:400; color:var(--muted); font-size:12.5px; margin-top:2px; }
 
@@ -294,10 +295,17 @@
         <h1>Portal Salón Salinas</h1>
         <p>Iniciá sesión para ver los accesos disponibles para publicadores, capitanes y administración.</p>
         <button id="btnAuthOpen2" class="btn-primary" type="button">Iniciar sesión</button>
-        <p class="locked-alt">
-          ¿Solo venís a cargar el informe de predicación?
-          <a href="./informes/index.html">Ingresá acá, sin iniciar sesión</a>
-        </p>
+        <p class="locked-alt">Sin iniciar sesión también podés:</p>
+        <div class="home-rapidos locked-rapidos">
+          <a class="home-rapido" href="./informes/index.html">
+            <span class="home-rapido-icono">📋</span>
+            <span>Ingresar informe de predicación<small>Horas y actividad del mes</small></span>
+          </a>
+          <a class="home-rapido" href="./datos-personales.html">
+            <span class="home-rapido-icono">📝</span>
+            <span>Llenar mis datos personales<small>Contacto, salud y emergencia</small></span>
+          </a>
+        </div>
       </div>
     </div>
 
