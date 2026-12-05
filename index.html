@@ -315,18 +315,6 @@
           <h1>Hola, <span id="home-username"></span> 👋</h1>
           <p>Elegí una opción del menú lateral para comenzar.</p>
         </div>
-        <!-- Accesos directos: en el celular el menú queda escondido y estas
-             dos son las que más usa cualquier publicador. -->
-        <div class="home-rapidos">
-          <a class="home-rapido" href="./informes/index.html" data-acceso="./informes/index.html">
-            <span class="home-rapido-icono">📋</span>
-            <span>Ingresar informe de predicación<small>Horas y actividad del mes</small></span>
-          </a>
-          <a class="home-rapido" href="./datos-personales.html" data-acceso="./datos-personales.html">
-            <span class="home-rapido-icono">📝</span>
-            <span>Llenar mis datos personales<small>Contacto, salud y emergencia</small></span>
-          </a>
-        </div>
         <div class="home-hint">
           <span>💡</span>
           <span>Por seguridad, tu sesión se cierra automáticamente luego de 30 minutos sin actividad.</span>
@@ -874,15 +862,6 @@ function renderPortalUI(){
   sidebarEl.classList.remove('open');
   backdropEl.classList.remove('show');
 }
-
-document.querySelectorAll('.home-rapido').forEach(el => {
-  el.addEventListener('click', (e) => {
-    const a = ACCESOS.find(x => x.href === el.dataset.acceso);
-    if (!a) return; // sin definición: que siga el link normal
-    e.preventDefault();
-    openSection(a);
-  });
-});
 
 document.addEventListener('DOMContentLoaded', async () => {
   if (window.AuthApp && typeof window.AuthApp.onChange === "function"){
