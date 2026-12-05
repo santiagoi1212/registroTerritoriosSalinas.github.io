@@ -7,11 +7,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Portal Salón Salinas</title>
 
-<script src="./app-config.js"></script>
-<script src="./app-auth.js"></script>
-<script src="./informes-predicacion/estado-actividad.js"></script>
-<script src="./informes-predicacion/informes-cache.js"></script>
-<script src="./app-publicadores.js"></script>
+<script src="./app-config.js?v=20261205"></script>
+<script src="./app-auth.js?v=20261205"></script>
+<script src="./informes-predicacion/estado-actividad.js?v=20261205"></script>
+<script src="./informes-predicacion/informes-cache.js?v=20261205"></script>
+<script src="./app-publicadores.js?v=20261205"></script>
 
 <style>
   :root{
@@ -447,13 +447,29 @@ document.getElementById('togglePass').addEventListener('click', () => {
   document.getElementById('togglePass').textContent = isPass ? '🙈' : '👁️';
 });
 
+function cargarAuthDeNuevo(){
+  return new Promise(resolve => {
+    const s = document.createElement('script');
+    s.src = './app-auth.js?r=' + Date.now();
+    s.onload = s.onerror = () => resolve();
+    document.head.appendChild(s);
+  });
+}
+
 async function attemptLogin(){
   const u = (inUser.value||'').trim();
   const p = (inPass.value||'').trim();
   clearLoginError();
   if (!u || !p){ showLoginError('Ingresá usuario y contraseña'); return; }
   if (!(window.AuthApp && typeof window.AuthApp.doLogin === "function")){
-    showLoginError('AuthApp no está disponible'); return;
+    // Algunos celulares quedaron con una copia rota de app-auth.js en caché:
+    // se pide de nuevo, salteando la caché, antes de dar el error.
+    setLoginLoading(true);
+    await cargarAuthDeNuevo();
+    setLoginLoading(false);
+    if (!(window.AuthApp && typeof window.AuthApp.doLogin === "function")){
+      showLoginError('No se pudo cargar el inicio de sesión. Recargá la página e intentá de nuevo.'); return;
+    }
   }
   setLoginLoading(true);
   const result = await window.AuthApp.doLogin(u,p);
