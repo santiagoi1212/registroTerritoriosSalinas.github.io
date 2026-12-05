@@ -45,6 +45,14 @@ function crearHoja(nombre, filas, contadores, sheetId) {
       },
       getDisplayValues() { return this.getValues().map(f => f.map(v => (v instanceof Date ? v.toISOString() : String(v)))); },
       setFontWeight() { return this; },
+      clearContent() {
+        contadores.escrituras++;
+        for (let r = 0; r < nFilas; r++) {
+          const f = datos[fila - 1 + r];
+          if (f) for (let c = 0; c < nCols; c++) if (col - 1 + c < f.length) f[col - 1 + c] = "";
+        }
+        return this;
+      },
       getValue() { return this.getValues()[0][0]; },
       setValue(v) {
         contadores.escrituras++;
@@ -69,6 +77,7 @@ function crearHoja(nombre, filas, contadores, sheetId) {
     getSheetId: () => sheetId,
     getLastRow: () => datos.length,
     getLastColumn: () => ancho(),
+    getMaxColumns: () => Math.max(ancho(), 26),
     setFrozenRows() { return this; },
     getRange: (f, c, nf, nc) => rango(f, c, nf, nc),
     getDataRange: () => rango(1, 1, datos.length, ancho()),

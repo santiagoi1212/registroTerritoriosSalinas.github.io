@@ -591,6 +591,7 @@ function doPost(e) {
 
     // ✅ Default: guardar como antes
     const d = parsePayload_({ parameter: { payload: raw }, postData: (e && e.postData) });
+    if (!d.id) throw new Error('Falta la manzana (id)'); // si no, quedaba una fila sin ID
 
     // 1) guardar
     writeToRegistroColB_(d);
@@ -640,6 +641,7 @@ function doGet(e) {
         return p.callback ? jsonpOut_(p.callback, out) : jsonOut_(out);
       }
       const d = parsePayload_(e);
+      if (!d.id) throw new Error('Falta la manzana (id)');
       writeToRegistroColB_(d);
       const cantidad = countIdInRegistroColB_(d.id);
 

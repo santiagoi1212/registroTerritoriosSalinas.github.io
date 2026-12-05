@@ -25,6 +25,10 @@ Ordenadas por prioridad. La columna **Estado** dice cuáles ya están hechas
 | D | Registro de manzanas de respaldo (JSONP) | El último intento del mapa recibía JSON plano y no se podía leer; además el `callback` no se validaba | ✅ Hecha (publicar Territorios) |
 | B | Votaciones con sesión | Es el único script que todavía acepta cambios sin sesión | Pendiente |
 | O2 | Publicar los Apps Script con `clasp` | Hoy es copiar y pegar a mano | Pendiente (necesita tu cuenta de Google) |
+| T1 | Registrar una manzana sin ID | El mapa (o cualquiera con sesión) podía dejar una fila sin ID en "Registro" | ✅ Hecha (05/12/2026, publicar Territorios) |
+| T2 | JSONP de Auth sin validar el `callback` | Igual que D, en el script de Auth | ✅ Hecha (05/12/2026, publicar Auth) |
+| R1 | "Revisitas" del script de Auth abierto | `?action=list&user=X` y `?action=save` leen y escriben las revisitas de cualquier usuario sin sesión (nombres, direcciones, coordenadas). En este repo nada lo usa | Pendiente: decidir si se cierra con sesión o se saca |
+| R2 | Admins del mapa por nombre de usuario | `isAdmin_` de Territorios da admin a las cuentas `sinchausti`, `santiagoi1212` y `santiago` aunque su rol no sea admin; y `?op=last` (último registro de una manzana) no pide sesión | Pendiente (bajo riesgo: las cuentas las crea solo el admin) |
 
 ## Qué hay que hacer para que las mejoras hechas funcionen
 

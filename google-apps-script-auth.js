@@ -598,12 +598,14 @@ function handleSave_(params) {
 }
 
 // Si viene ?callback=MiFuncion respondemos MiFuncion({...}) (JSONP); si no,
-// JSON plano. Código original, sin cambios.
+// (o si el callback no es un nombre de función) JSON plano.
 function buildJsonOrJsonp_(e, obj) {
   const cb = e && e.parameter && e.parameter.callback;
   const json = JSON.stringify(obj);
 
-  if (cb) {
+  // Solo nombres de función válidos (igual que Territorios): si no, cualquiera
+  // podría armar una URL que devuelva código propio con el dominio de Google.
+  if (cb && /^[A-Za-z_$][\w$.]{0,63}$/.test(String(cb))) {
     return ContentService.createTextOutput(cb + "(" + json + ");").setMimeType(ContentService.MimeType.JAVASCRIPT);
   } else {
     return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
