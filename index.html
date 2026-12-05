@@ -166,6 +166,15 @@
     font-size:13.5px; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px 16px;
   }
 
+  .home-rapidos{ margin-top:20px; display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; }
+  .home-rapido{
+    display:flex; align-items:center; gap:12px; padding:16px; border-radius:12px; text-decoration:none;
+    background:var(--accent-soft); border:1px solid var(--border); color:var(--text); font-weight:600; font-size:15px;
+  }
+  .home-rapido:hover{ border-color:var(--accent); }
+  .home-rapido .home-rapido-icono{ font-size:24px; }
+  .home-rapido small{ display:block; font-weight:400; color:var(--muted); font-size:12.5px; margin-top:2px; }
+
   .btn-primary{
     background:var(--accent); color:#fff; border:none; border-radius:10px; padding:11px 18px; cursor:pointer;
     font-weight:600; font-size:14.5px; transition:background .15s ease;
@@ -297,6 +306,18 @@
         <div class="hero">
           <h1>Hola, <span id="home-username"></span> 👋</h1>
           <p>Elegí una opción del menú lateral para comenzar.</p>
+        </div>
+        <!-- Accesos directos: en el celular el menú queda escondido y estas
+             dos son las que más usa cualquier publicador. -->
+        <div class="home-rapidos">
+          <a class="home-rapido" href="./informes/index.html" data-acceso="./informes/index.html">
+            <span class="home-rapido-icono">📋</span>
+            <span>Ingresar informe de predicación<small>Horas y actividad del mes</small></span>
+          </a>
+          <a class="home-rapido" href="./datos-personales.html" data-acceso="./datos-personales.html">
+            <span class="home-rapido-icono">📝</span>
+            <span>Llenar mis datos personales<small>Contacto, salud y emergencia</small></span>
+          </a>
         </div>
         <div class="home-hint">
           <span>💡</span>
@@ -845,6 +866,15 @@ function renderPortalUI(){
   sidebarEl.classList.remove('open');
   backdropEl.classList.remove('show');
 }
+
+document.querySelectorAll('.home-rapido').forEach(el => {
+  el.addEventListener('click', (e) => {
+    const a = ACCESOS.find(x => x.href === el.dataset.acceso);
+    if (!a) return; // sin definición: que siga el link normal
+    e.preventDefault();
+    openSection(a);
+  });
+});
 
 document.addEventListener('DOMContentLoaded', async () => {
   if (window.AuthApp && typeof window.AuthApp.onChange === "function"){
