@@ -20,11 +20,11 @@ Ordenadas por prioridad. La columna **Estado** dice cuáles ya están hechas
 | C1 | Una sola copia de la regla de actividad | Había 3 copias | ✅ Hecha |
 | O1 | Correr los tests en GitHub en cada cambio | Que nada roto llegue a `main` | ✅ Hecha (`.github/workflows/tests.yml`) |
 | O3 | Respaldo semanal de la planilla | "Eliminar" no tiene vuelta atrás | ✅ Hecha (hay que activarla una vez) |
-| C2 | Partir `publicadores.html` en archivos | Archivo muy grande | Pendiente |
+| C2 | Partir `publicadores.html` en archivos | Archivo muy grande | ✅ Hecha (07/12/2026): `publicadores/` (6 JS + CSS); las 4 vistas y la ficha dan el mismo HTML que antes |
 | A | "Recalcular ahora" solo con sesión de admin | Usaba una clave fija escrita en el código público de `informes-predicacion/index.html` | ✅ Hecha (publicar Informes) |
 | D | Registro de manzanas de respaldo (JSONP) | El último intento del mapa recibía JSON plano y no se podía leer; además el `callback` no se validaba | ✅ Hecha (publicar Territorios) |
 | B | Votaciones con sesión | Es el único script que todavía acepta cambios sin sesión | Pendiente |
-| O2 | Publicar los Apps Script con `clasp` | Hoy es copiar y pegar a mano | Pendiente (necesita tu cuenta de Google) |
+| O2 | Publicar los Apps Script con `clasp` | Hoy es copiar y pegar a mano | 🟡 Herramienta lista (`scripts/publicar-apps-script.js`); falta el paso de una sola vez: login y `scriptId` de cada proyecto (ver `docs/PUBLICAR-APPS-SCRIPT.md`) |
 | T1 | Registrar una manzana sin ID | El mapa (o cualquiera con sesión) podía dejar una fila sin ID en "Registro" | ✅ Hecha (05/12/2026, publicar Territorios) |
 | T2 | JSONP de Auth sin validar el `callback` | Igual que D, en el script de Auth | ✅ Hecha (05/12/2026, publicar Auth) |
 | R1 | "Revisitas" del script de Auth abierto | `?action=list&user=X` y `?action=save` leen y escriben las revisitas de cualquier usuario sin sesión (nombres, direcciones, coordenadas). En este repo nada lo usa | ✅ Hecha (07/12/2026): se sacó del script; los datos siguen en la pestaña RevisitasEstudios. Publicar Auth |
@@ -32,6 +32,7 @@ Ordenadas por prioridad. La columna **Estado** dice cuáles ya están hechas
 | X1 | Nombres sin escapar en Departamentos | `app.js` (gestionDepartamentos.html) metía nombres y celulares en HTML sin escapar: un nombre con `<img onerror>` se ejecutaba | ✅ Hecha (07/12/2026) |
 | X2 | Librerías de CDN sin verificar | Leaflet y Chart.js se cargaban sin `integrity`, y `territoriosSalinas.html` usaba siempre la última versión de Leaflet | ✅ Hecha (07/12/2026): fijadas en Leaflet 1.9.4 y Chart.js 4.4.1 con `integrity` |
 | X3 | `npm test` no andaba con Node 22 o más nuevo | `node --test tests/` ya no acepta carpetas | ✅ Hecha (07/12/2026): `node --test tests/*.test.js` |
+| O4 | Versiones `?v=` a mano | Si se cambiaba un JS y no su `?v=`, los celulares seguían con el viejo; el formulario de informes no tenía `?v=` | ✅ Hecha (07/12/2026): `node scripts/versiones.js` las pone solas y `tests/versiones.test.js` avisa si falta |
 | P1 | Datos del mapa pesados | `poligonos_salinas.js` (232 KB) y `grupos_salinas.js` (172 KB, coordenadas con 15 decimales) estaban formateados con un número por línea | ✅ Hecha (07/12/2026): un polígono por línea y 6 decimales (~10 cm, diferencia máx. 5 cm). 404 KB → 148 KB; descargado con gzip 57 KB → 34 KB |
 | P2 | `?action=cache` con menos meses | La respuesta trae todo el historial | ❌ Descartada (07/12/2026): Informes de predicación y la ficha en PDF muestran todos los años de servicio; harían falta dos cachés y la consulta ya se comparte entre pantallas |
 

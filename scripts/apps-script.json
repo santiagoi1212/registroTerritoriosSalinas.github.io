@@ -1,0 +1,39 @@
+{
+  "_ayuda": "Proyectos de Apps Script que publica scripts/publicar-apps-script.js. scriptId: en el editor de cada proyecto, Configuración del proyecto (engranaje) > ID de la secuencia de comandos. La implementación (URL) se toma de app-config.js. archivoRemoto: nombre del archivo de código dentro del proyecto, sin extensión (si el proyecto tiene uno solo, se puede dejar vacío).",
+  "auth": {
+    "archivo": "google-apps-script-auth.js",
+    "urlEnAppConfig": "AUTH_API_URL",
+    "archivoRemoto": "server",
+    "scriptId": ""
+  },
+  "publicadores": {
+    "archivo": "google-apps-script-publicadores.js",
+    "urlEnAppConfig": "PUBLICADORES_API_URL",
+    "archivoRemoto": "",
+    "scriptId": ""
+  },
+  "informes": {
+    "archivo": "informes-predicacion/apps-script/Code.gs",
+    "urlEnAppConfig": "INFORMES_PREDICACION_API_URL",
+    "archivoRemoto": "",
+    "scriptId": ""
+  },
+  "territorios": {
+    "archivo": "google-apps-script-territorios.js",
+    "urlEnAppConfig": "WEBHOOK_URL",
+    "archivoRemoto": "",
+    "scriptId": ""
+  },
+  "votaciones": {
+    "archivo": "votacion-atalaya/apps-script/Code.gs",
+    "urlEnAppConfig": "VOTACION_ATALAYA_API_URL",
+    "archivoRemoto": "",
+    "scriptId": ""
+  },
+  "traslado": {
+    "archivo": "google-apps-script-traslado.js",
+    "urlEnAppConfig": "TRASLADO_API_URL",
+    "archivoRemoto": "",
+    "scriptId": ""
+  }
+}

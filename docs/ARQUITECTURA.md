@@ -123,14 +123,22 @@ mismo valor; nunca en el código.
   actividad, caché en el navegador y armado de la tabla. Lo usan
   `publicadores.html` y `datos-personales.html`.
 - `publicadores.html`: las vistas Ver estado, Organizar grupos, Estadísticas y
-  Usuarios, y la ficha de cada persona.
+  Usuarios, y la ficha de cada persona. La página tiene solo el HTML; el
+  código está en `publicadores/` y se carga en este orden: `comun.js`
+  (token, avisos, roles), `ficha.js`, `estadisticas.js`, `grupos.js`,
+  `usuarios.js` e `inicio.js` (vista "Ver estado" y arranque). Lo que corre
+  al cargar va en `inicio.js`, el último, porque usa funciones de los otros.
+  Estilos en `publicadores/publicadores.css`.
 - `informes-predicacion/estado-actividad.js`: la regla Activo / Irregular /
   Inactivo (ver abajo). Es la única copia: la usan todas las pantallas.
 - `informes-predicacion/informes-cache.js`: caché compartida en el navegador
   de `?action=cache` (ver abajo).
 - `google-apps-script-*.js` y `*/apps-script/Code.gs`: código de los backends.
-  **No se publican solos**: hay que copiarlos al editor de Apps Script y crear
-  una versión nueva de la implementación.
+  **No se publican solos**: `node scripts/publicar-apps-script.js <proyecto>`
+  (ver [PUBLICAR-APPS-SCRIPT.md](PUBLICAR-APPS-SCRIPT.md)) o copiarlos al
+  editor de Apps Script y crear una versión nueva de la implementación.
+- `scripts/versiones.js`: pone el `?v=` de los JS/CSS propios en todos los
+  HTML (ver "Cómo publicar un cambio").
 
 ## Estado de actividad
 
@@ -195,12 +203,17 @@ comprueban con 5 años de historial (ver [TESTS.md](TESTS.md)).
 
 ## Cómo publicar un cambio
 
-1. **Sitio**: unir los cambios a `main` y subirlos a GitHub. GitHub Pages
-   publica solo en uno o dos minutos.
+1. **Sitio**: si cambió un `.js` o `.css` propio, correr
+   `node scripts/versiones.js` (le pone `?v=` nuevo en todos los HTML para
+   que los celulares no sigan con la copia vieja; el test
+   `tests/versiones.test.js` falla si se olvida). Después unir los cambios a
+   `main` y subirlos a GitHub. GitHub Pages publica solo en uno o dos
+   minutos.
 2. **Apps Script** (solo si cambió un `google-apps-script-*.js` o un
-   `Code.gs`): copiar el archivo al editor de Apps Script, guardar, y en
-   *Implementar → Gestionar implementaciones → editar → Nueva versión*. La URL
-   no cambia.
+   `Code.gs`): `node scripts/publicar-apps-script.js <proyecto>` (ver
+   [PUBLICAR-APPS-SCRIPT.md](PUBLICAR-APPS-SCRIPT.md)), o a mano: copiar el
+   archivo al editor de Apps Script, guardar, y en *Implementar → Gestionar
+   implementaciones → editar → Nueva versión*. La URL no cambia.
    Si cambia el formato del token de sesión, publicar **Auth y Publicadores
    juntos**; si es un proyecto nuevo, cargarle antes `TOKEN_SECRET`.
 3. Correr los tests antes: `npm test` (ver [TESTS.md](TESTS.md)). GitHub
