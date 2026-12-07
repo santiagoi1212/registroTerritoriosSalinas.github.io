@@ -1075,6 +1075,15 @@ function obtenerDocumentoUsoDatos_(nombre) {
   };
 }
 
+// Ejecutar UNA vez desde el editor (Ejecutar > autorizarDrive) si el PDF de
+// la ficha dice "No tienes permiso para llamar a DriveApp.getFileById":
+// Google pide el permiso de Drive para el proyecto y, después de publicar
+// una versión nueva, la aplicación web ya puede leer los documentos.
+function autorizarDrive() {
+  const carpeta = DriveApp.getFolderById(CARPETA_PUBLICADORES_ID);
+  Logger.log("Drive autorizado. Carpeta de documentos: " + carpeta.getName());
+}
+
 function obtenerDatosPersonalesDePersona_(nombre) {
   if (!nombre) return { ok: false, error: "Falta el nombre" };
   const todos = obtenerTodosLosDatosPersonalesConCache_();

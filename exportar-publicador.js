@@ -90,11 +90,6 @@
     return { meses: meses, resumen: resumen };
   }
 
-  function textoParticipo(m) {
-    if (!m.informo) return 'No informó';
-    return m.participo ? 'Sí' : 'No';
-  }
-
   function nombreArchivo(nombre) {
     var hoy = new Date();
     var f = hoy.getFullYear() + '-' + String(hoy.getMonth() + 1).padStart(2, '0') + '-' + String(hoy.getDate()).padStart(2, '0');
@@ -154,6 +149,7 @@
     if (!data || data.status !== 'ok') {
       var msg = (data && (data.message || data.error)) || 'Error al traer el documento';
       if (/no reconocida/i.test(msg)) msg = 'falta publicar la versión nueva del Apps Script de Publicadores';
+      else if (/DriveApp/i.test(msg)) msg = 'el Apps Script de Publicadores no tiene permiso de Drive: en el editor ejecutá autorizarDrive y publicá una versión nueva';
       throw new Error(msg);
     }
     return data;
@@ -197,61 +193,168 @@
 
   function seccionPrincipales(doc, p, y) {
     y = titulo(doc, 'Datos principales', y);
-    var A = global.PublicadoresApp || {};
-    var usoDatos = p.usoDatos ? 'Sí' : (p.usoDatosNo ? 'No autoriza' : 'Pendiente');
-    var dpa = p.dpa ? 'Sí' + (p.fechaVenceDPA && A.formatFecha ? ' (vence ' + A.formatFecha(p.fechaVenceDPA) + ')' : '') : 'Pendiente';
-    if (p.alertaDPA && p.alertaDPA.mensaje) dpa += ' — ' + p.alertaDPA.mensaje;
     var actividad = !p.actividad || p.actividad.code === 'sin-info'
       ? 'Falta información (menos de 6 meses de informes)'
       : p.actividad.label;
     var filas = [
       ['Nombre', p.nombre || ''],
-      ['Grupo', p.grupo || '—'],
       ['Sexo', p.sexo || '—'],
       ['Estado', (p.estado && p.estado.length) ? p.estado.join(' / ') : '—'],
       ['Actividad en la predicación', actividad],
-      ['Última situación informada', p.situacionInforme || '—'],
-      ['DPA', dpa],
-      ['Autorización de Uso de Datos', usoDatos],
-      ['Datos personales', p.datosPersonales ? 'Sí' + (p.datosPersonalesFecha ? ' (' + p.datosPersonalesFecha + ')' : '') : 'Pendiente']
+      ['Última situación informada', p.situacionInforme || '—']
     ];
     if (p.notas) filas.push(['Notas', p.notas]);
     return tablaClaveValor(doc, filas, y);
   }
 
-  function seccionHistorial(doc, hist, error, y) {
-    y = titulo(doc, 'Historial de predicación', y);
-    if (error) return aviso(doc, 'No se pudo cargar el historial: ' + error, y);
-    if (!hist.meses.length) return aviso(doc, 'No hay informes de predicación registrados con este nombre.', y);
+  // ---- Historial con el formato del Registro de publicador ----
+  var CELESTE = [238, 241, 251];
 
-    var r = hist.resumen;
-    doc.setFontSize(9.5);
-    doc.text('Meses: ' + hist.meses.length + '  ·  Informados: ' + r.informados + '  ·  Participó: ' + r.participo +
-      '  ·  Horas en total: ' + r.horas + '  ·  Cursos en total: ' + r.cursos, MARGEN, y + 2);
+  function casilla(doc, x, y, marcada) {
+    doc.setDrawColor(90, 90, 90); doc.setLineWidth(0.25);
+    doc.rect(x, y, 3.4, 3.4);
+    if (marcada) {
+      doc.setDrawColor(40, 40, 40); doc.setLineWidth(0.45);
+      doc.line(x + 0.7, y + 1.8, x + 1.4, y + 2.7);
+      doc.line(x + 1.4, y + 2.7, x + 2.8, y + 0.7);
+    }
+  }
 
-    var hayCredito = hist.meses.some(function (m) { return m.credito != null; });
-    var cab = ['Mes', 'Participó', 'Situación', 'Cursos', 'Horas'];
-    if (hayCredito) cab.push('Crédito', 'Comentario');
+  function casillaConTexto(doc, x, y, marcada, texto) {
+    casilla(doc, x, y - 3, marcada);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
+    doc.text(texto, x + 4.8, y);
+    return x + 4.8 + doc.getTextWidth(texto) + 5;
+  }
+
+  function campoRelleno(doc, etiqueta, valor, x, y, ancho) {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
+    doc.text(etiqueta, x, y);
+    var xv = x + doc.getTextWidth(etiqueta) + 1.5;
+    doc.setFillColor(CELESTE[0], CELESTE[1], CELESTE[2]);
+    doc.rect(xv, y - 3.8, ancho - (xv - x), 5, 'F');
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(70, 70, 70);
+    doc.text(String(valor || ''), xv + 1.2, y);
+    doc.setTextColor(0, 0, 0);
+  }
+
+  function tieneEstado(p, nombre) {
+    return (p.estado || []).some(function (e) { return normalizar(e) === normalizar(nombre); });
+  }
+
+  // Meses del historial -> años de servicio (septiembre a agosto; el año de
+  // servicio 2026 va de septiembre 2025 a agosto 2026), del más nuevo al más
+  // viejo. Los meses fuera del historial (antes de su primer informe o
+  // después del último mes con datos) quedan en blanco, sin casillas.
+  function armarAniosServicio(meses) {
+    var porPk = {};
+    (meses || []).forEach(function (m) { porPk[m.periodKey] = m; });
+    var anios = {};
+    (meses || []).forEach(function (m) {
+      var a = Math.floor(m.periodKey / 12) + (m.periodKey % 12 >= 8 ? 1 : 0);
+      anios[a] = true;
+    });
+    return Object.keys(anios).map(Number).sort(function (a, b) { return b - a; }).map(function (anio) {
+      var inicio = (anio - 1) * 12 + 8;
+      var filas = [], total = 0;
+      for (var pk = inicio; pk < inicio + 12; pk++) {
+        var m = porPk[pk] || null;
+        if (m && m.horas) total += m.horas;
+        filas.push({ mes: MESES[pk % 12], dato: m });
+      }
+      return { anio: anio, filas: filas, total: total };
+    });
+  }
+
+  function notasDelMes(m) {
+    if (!m) return '';
+    if (!m.informo) return 'No informó';
+    var partes = [];
+    var sit = normalizar(m.situacion);
+    if (sit.indexOf('regular') !== -1) partes.push('Precursor regular');
+    else if (sit.indexOf('especial') !== -1) partes.push('Precursor especial');
+    if (m.credito != null) partes.push('Crédito: ' + m.credito + ' h' + (m.comentario ? ' (' + m.comentario + ')' : ''));
+    return partes.join(' · ');
+  }
+
+  function esAuxiliar(m) {
+    return !!m && m.informo && normalizar(m.situacion).indexOf('auxiliar') !== -1;
+  }
+
+  function tablaAnioServicio(doc, a, y) {
+    var alto = doc.internal.pageSize.getHeight();
+    if (y + 112 > alto - 14) { doc.addPage(); y = 20; }
     doc.autoTable({
-      startY: y + 5,
-      head: [cab],
-      body: hist.meses.map(function (m) {
-        var fila = [m.mes, textoParticipo(m), m.situacion, m.cursos == null ? '' : m.cursos, m.horas == null ? '' : m.horas];
-        if (hayCredito) fila.push(m.credito == null ? '' : m.credito, m.credito == null ? '' : m.comentario);
-        return fila;
+      startY: y,
+      head: [['Año de servicio\n' + a.anio, 'Participación\nen el\nministerio', 'Cursos\nbíblicos', 'Precursor\nauxiliar',
+        'Horas\n(Si es precursor o\nmisionero que sirve\nen el campo)', 'Notas']],
+      body: a.filas.map(function (f) {
+        var m = f.dato;
+        return [f.mes, '', m && m.cursos ? m.cursos : '', '', m && m.horas ? m.horas : '', notasDelMes(m)];
       }),
-      theme: 'striped',
+      foot: [[{ content: 'Total', colSpan: 4, styles: { halign: 'right' } }, a.total || '', '']],
+      theme: 'grid',
       margin: { left: MARGEN, right: MARGEN },
-      headStyles: { fillColor: COLOR },
-      styles: { fontSize: 8.5, cellPadding: 1.4, overflow: 'linebreak' },
+      styles: { fontSize: 9.5, cellPadding: 1.6, lineColor: [0, 0, 0], lineWidth: 0.2, textColor: [0, 0, 0], valign: 'middle', minCellHeight: 6.8 },
+      headStyles: { fillColor: [255, 255, 255], fontStyle: 'bold', halign: 'center', fontSize: 9 },
+      footStyles: { fillColor: [255, 255, 255], fontStyle: 'bold' },
+      columnStyles: {
+        0: { cellWidth: 30 },
+        1: { cellWidth: 25, halign: 'center' },
+        2: { cellWidth: 24, halign: 'center', fillColor: CELESTE },
+        3: { cellWidth: 24, halign: 'center' },
+        4: { cellWidth: 33, halign: 'center', fillColor: CELESTE },
+        5: { fillColor: CELESTE, fontSize: 8 }
+      },
       didParseCell: function (d) {
-        if (d.section === 'body' && d.column.index === 1) {
-          if (d.cell.raw === 'No informó') d.cell.styles.textColor = [185, 28, 28];
-          else if (d.cell.raw === 'No') d.cell.styles.textColor = [180, 83, 9];
-        }
+        if (d.section === 'foot' && d.column.index >= 4) d.cell.styles.fillColor = CELESTE;
+        if (d.section === 'body' && d.column.index === 5 && d.cell.raw === 'No informó') d.cell.styles.textColor = [185, 28, 28];
+      },
+      didDrawCell: function (d) {
+        if (d.section !== 'body' || (d.column.index !== 1 && d.column.index !== 3)) return;
+        var m = a.filas[d.row.index].dato;
+        if (!m) return;
+        var marcada = d.column.index === 1 ? m.participo : esAuxiliar(m);
+        casilla(doc, d.cell.x + d.cell.width / 2 - 1.7, d.cell.y + d.cell.height / 2 - 1.7, marcada);
       }
     });
     return doc.lastAutoTable.finalY + 8;
+  }
+
+  function seccionHistorial(doc, p, hist, datos, error, y) {
+    if (y + 60 > doc.internal.pageSize.getHeight() - 14) { doc.addPage(); y = 20; }
+    var ancho = doc.internal.pageSize.getWidth();
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
+    doc.text('REGISTRO DE PUBLICADOR DE LA CONGREGACIÓN', ancho / 2, y + 2, { align: 'center' });
+    y += 10;
+
+    datos = datos || {};
+    var mujer = normalizar(p.sexo) === 'femenino';
+    var hombre = normalizar(p.sexo) === 'masculino';
+    campoRelleno(doc, 'Nombre:', p.nombre, MARGEN, y, ancho - 2 * MARGEN);
+    y += 6.5;
+    var anchoIzq = 112;
+    campoRelleno(doc, 'Fecha de nacimiento:', datos.fechaNacimiento, MARGEN, y, anchoIzq);
+    casillaConTexto(doc, MARGEN + anchoIzq + 6, y, hombre, 'Hombre');
+    casillaConTexto(doc, MARGEN + anchoIzq + 38, y, mujer, 'Mujer');
+    y += 6.5;
+    campoRelleno(doc, 'Fecha de bautismo:', datos.fechaBautismo, MARGEN, y, anchoIzq);
+    casillaConTexto(doc, MARGEN + anchoIzq + 6, y, false, 'Otras ovejas');
+    casillaConTexto(doc, MARGEN + anchoIzq + 38, y, false, 'Ungido');
+    y += 7;
+    var x = MARGEN;
+    x = casillaConTexto(doc, x, y, tieneEstado(p, 'Anciano'), 'Anciano');
+    x = casillaConTexto(doc, x, y, tieneEstado(p, 'Siervo Ministerial'), 'Siervo ministerial');
+    x = casillaConTexto(doc, x, y, tieneEstado(p, 'Precursor Regular'), 'Precursor regular');
+    x = casillaConTexto(doc, x, y, tieneEstado(p, 'Precursor Especial'), 'Precursor especial');
+    casillaConTexto(doc, x, y, false, 'Misionero');
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    y += 6;
+
+    if (error) return aviso(doc, 'No se pudo cargar el historial: ' + error, y);
+    if (!hist.meses.length) return aviso(doc, 'No hay informes de predicación registrados con este nombre.', y);
+    armarAniosServicio(hist.meses).forEach(function (a) { y = tablaAnioServicio(doc, a, y); });
+    return y;
   }
 
   function seccionDatosPersonales(doc, datos, campos, error, y) {
@@ -330,7 +433,7 @@
     doc.setTextColor(0, 0, 0);
 
     var y = seccionPrincipales(doc, p, 34);
-    y = seccionHistorial(doc, hist, errHist, y);
+    y = seccionHistorial(doc, p, hist, datos, errHist, y);
     y = seccionDatosPersonales(doc, datos, opciones.campos || [], errDatos, y);
 
     // Uso de Datos: la sección dice qué se adjunta; el documento va al final.
@@ -341,7 +444,7 @@
         : (p.usoDatosNo ? 'No autoriza el uso de datos.' : 'Pendiente: no hay documento subido.'), y);
     } else if (errDoc || !docUso || docUso.sinDocumento) {
       var motivo = errDoc || 'no se encontró el archivo';
-      y = aviso(doc, 'No se pudo adjuntar el documento (' + motivo + '). Link: ' + p.linkAutorizacion, y);
+      y = aviso(doc, 'No se pudo adjuntar el documento. Se puede ver en: ' + p.linkAutorizacion, y);
       avisos.push('No se adjuntó el Uso de Datos: ' + motivo);
     } else if (/pdf/i.test(docUso.mimeType)) {
       esPdf = true;
@@ -391,5 +494,5 @@
     return { avisos: avisos };
   }
 
-  global.ExportarPublicador = { exportar: exportar, armarHistorial: armarHistorial, nombreArchivo: nombreArchivo };
+  global.ExportarPublicador = { exportar: exportar, armarHistorial: armarHistorial, armarAniosServicio: armarAniosServicio, nombreArchivo: nombreArchivo };
 })(typeof window !== 'undefined' ? window : globalThis);

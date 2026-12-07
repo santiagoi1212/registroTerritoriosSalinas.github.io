@@ -40,3 +40,21 @@ test("nombreArchivo: saca caracteres inválidos", () => {
   const { nombreArchivo } = cargar();
   assert.match(nombreArchivo('Ana / "Gómez"'), /^Ficha Ana Gómez \d{4}-\d{2}-\d{2}\.pdf$/);
 });
+
+test("armarAniosServicio: años de servicio de septiembre a agosto, el más nuevo primero", () => {
+  const { armarHistorial, armarAniosServicio } = cargar();
+  const rows = [
+    { nombre: "Ana", periodKey: pk(2025, 8), participo: true, horas: 30, situacion: "Precursor Auxiliar 30" },
+    { nombre: "Ana", periodKey: pk(2025, 9), participo: true },
+    { nombre: "Ana", periodKey: pk(2025, 11), participo: true, horas: 20 },
+  ];
+  const anios = armarAniosServicio(armarHistorial("Ana", rows).meses);
+  assert.deepEqual(anios.map(a => a.anio), [2026, 2025]);
+  assert.equal(anios[0].filas[0].mes, "Septiembre");
+  assert.equal(anios[0].filas[11].mes, "Agosto");
+  assert.equal(anios[0].filas[1].dato.informo, false, "octubre sin informe");
+  assert.equal(anios[0].filas[3].dato, null, "diciembre está después del último mes con datos");
+  assert.equal(anios[0].total, 20);
+  assert.equal(anios[1].filas[11].dato.horas, 30, "agosto 2025 cae en el año de servicio 2025");
+  assert.equal(anios[1].filas[0].dato, null, "antes de su primer informe");
+});
