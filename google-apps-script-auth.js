@@ -7,13 +7,11 @@
 // mismo. Por último: Implementar > Administrar implementaciones > (lápiz)
 // editar la implementación existente > Nueva versión > Implementar.
 //
-// Por qué este archivo trae también código de "Revisitas/Estudios" que no
-// tiene nada que ver con el login: este mismo proyecto de Apps Script ya
-// tenía ese código en server.gs (probablemente lo usan revisitas-api.js /
-// revisitas.app.js del sitio) — Apps Script solo permite UN doGet y UN
-// doPost por proyecto, así que hay que fusionar los dos en vez de tener dos
-// archivos que definan la misma función (eso fue justo el bug: al haber dos
-// doGet en archivos distintos, uno pisaba al otro sin avisar).
+// Apps Script solo permite UN doGet y UN doPost por proyecto: no tener dos
+// archivos que definan la misma función (al haber dos doGet en archivos
+// distintos, uno pisaba al otro sin avisar). Este proyecto tenía además
+// "Revisitas/Estudios" (?action=list / ?action=save), abierto sin sesión y
+// sin uso: se sacó en diciembre de 2026 (los datos siguen en la planilla).
 //
 // Qué hace cada parte:
 //   - doPost {op:'login'}   : login real del portal. Va por POST para que
@@ -33,16 +31,11 @@
 //                             el login en sí también queda anotado).
 //   - doGet ?op=accesos     : devuelve ese registro — solo para el usuario
 //                             USUARIO_VE_ACCESOS (sinchausti).
-//   - doGet ?action=list / ?action=save : Revisitas/Estudios — CÓDIGO
-//                             ORIGINAL DE ESTE PROYECTO, sin ningún cambio
-//                             de comportamiento, solo movido a este mismo
-//                             doGet para que conviva con el de login.
 //   - doPost action=...     : ABM de usuarios del portal (listar/crear/
 //                             editar/resetear contraseña/eliminar), usado
 //                             por la pestaña "Administradores" de
 //                             publicadores.html. Si el body no trae una de
-//                             esas acciones, cae al mensaje original de
-//                             Revisitas ("use_action_via_GET"), sin cambios.
+//                             esas acciones, responde "use_action_via_GET".
 
 /***** ============ LOGIN / ABM DE USUARIOS (portal Salinas) ============ *****/
 
@@ -509,94 +502,6 @@ function admin_upsertUser(username, plainPassword, role, nombre, apellido, congr
   return { username, role, salt, hashHex };
 }
 
-/***** ============ REVISITAS / ESTUDIOS (código previo de este mismo
- proyecto — SIN CAMBIOS de comportamiento, solo movido a este archivo
- único para que conviva con el login) ============ *****/
-
-const SHEET_NAME_REV = 'RevisitasEstudios';
-const EXPECTED_HEADERS = [
-  'id', 'user', 'nombre', 'fecha', 'direccion',
-  'tema', 'prox', 'tipo', 'lat', 'lng'
-];
-
-function getRevSheet_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let sh = ss.getSheetByName(SHEET_NAME_REV);
-  if (!sh) {
-    sh = ss.insertSheet(SHEET_NAME_REV);
-    sh.getRange(1, 1, 1, EXPECTED_HEADERS.length).setValues([EXPECTED_HEADERS]);
-  }
-  return sh;
-}
-
-function readAllRevisitas_() {
-  const sh = getRevSheet_();
-  const values = sh.getDataRange().getValues();
-  if (values.length < 2) return [];
-
-  const headers = values[0];
-  const out = [];
-
-  for (let r = 1; r < values.length; r++) {
-    const row = values[r];
-    if (row.join('').trim() === '') continue;
-
-    const obj = {};
-    headers.forEach((h, i) => { obj[String(h)] = row[i]; });
-    obj._row = r + 1;
-    out.push(obj);
-  }
-
-  return out;
-}
-
-function handleList_(user) {
-  if (!user) return { ok: false, error: "missing user" };
-
-  const all = readAllRevisitas_();
-  const mine = all.filter(r => String(r.user) === String(user));
-
-  return { ok: true, items: mine };
-}
-
-function handleSave_(params) {
-  const requiredUser = params.user;
-  if (!requiredUser) return { ok: false, error: "missing user" };
-
-  const sh = getRevSheet_();
-  const data = readAllRevisitas_();
-
-  let rowToWrite = null;
-  let recordId = params.id || "";
-
-  if (recordId) {
-    const found = data.find(r => r.id === recordId && r.user === requiredUser);
-    if (!found) return { ok: false, error: "not_found_or_not_owner" };
-    rowToWrite = found._row;
-  } else {
-    recordId = Utilities.getUuid();
-    rowToWrite = sh.getLastRow() + 1;
-  }
-
-  const rowObj = {
-    id: recordId,
-    user: requiredUser,
-    nombre: params.nombre || "",
-    fecha: params.fecha || "",
-    direccion: params.direccion || "",
-    tema: params.tema || "",
-    prox: params.prox || "",
-    tipo: params.tipo || "",
-    lat: params.lat || "",
-    lng: params.lng || ""
-  };
-
-  const rowArr = EXPECTED_HEADERS.map(h => rowObj[h]);
-  sh.getRange(rowToWrite, 1, 1, rowArr.length).setValues([rowArr]);
-
-  return { ok: true, id: recordId };
-}
-
 // Si viene ?callback=MiFuncion respondemos MiFuncion({...}) (JSONP); si no,
 // (o si el callback no es un nombre de función) JSON plano.
 function buildJsonOrJsonp_(e, obj) {
@@ -640,16 +545,9 @@ function doGet(e) {
       return jsonResponse_({ ok: true, valid: true, username, role });
     }
 
-    // --- Revisitas/Estudios (código original de este proyecto) ---
-    const action = params.action || "";
-    if (action === "list") {
-      return buildJsonOrJsonp_(e, handleList_(params.user || ""));
-    }
-    if (action === "save") {
-      return buildJsonOrJsonp_(e, handleSave_(params));
-    }
-
-    // Mismo fallback que tenía Revisitas originalmente.
+    // ?action=list / ?action=save (Revisitas/Estudios) se sacaron en dic. 2026:
+    // leían y escribían revisitas de cualquiera sin sesión y nada las usaba.
+    // Los datos quedan en la pestaña RevisitasEstudios de la planilla.
     return buildJsonOrJsonp_(e, { ok: false, error: "unknown_action" });
   } catch (err) {
     return jsonResponse_({ ok: false, error: String(err) });
@@ -674,6 +572,6 @@ function doPost(e) {
   } catch (err) {
     return jsonResponse_({ ok: false, error: String(err) });
   }
-  // Revisitas/Estudios no usa doPost — mismo mensaje que ya tenía.
+  // Mensaje que ya tenía (el portal lo usa para avisar "servidor no actualizado").
   return buildJsonOrJsonp_(e, { ok: false, error: "use_action_via_GET" });
 }

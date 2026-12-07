@@ -253,3 +253,12 @@ test("JSONP de Auth: un callback que no es un nombre de función se ignora (JSON
   assert.match(salida("miFuncion"), /^miFuncion\(/);
   assert.match(salida("alert(1)//"), /^\{"ok":false/);
 });
+
+test("R1: Revisitas ya no responde (no lee ni escribe sin sesión)", () => {
+  const { entorno, auth } = entornoAuth();
+  const get = (p) => leerRespuesta(auth.doGet({ parameter: p }));
+  assert.equal(get({ action: "list", user: "capitan1" }).error, "unknown_action");
+  const r = get({ action: "save", user: "capitan1", nombre: "X", direccion: "Calle 1" });
+  assert.equal(r.error, "unknown_action");
+  assert.equal(entorno.planillas[ID_PLANILLA].getSheetByName("RevisitasEstudios"), null, "no crea la pestaña");
+});

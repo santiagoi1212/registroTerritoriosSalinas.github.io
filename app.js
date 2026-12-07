@@ -15,6 +15,13 @@ let state = {
   previewData: null
 };
 
+// Escapa texto cargado por usuarios (nombres, celulares) antes de meterlo en
+// HTML con innerHTML: un nombre con "<img onerror=...>" no debe ejecutarse.
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
 // ===================================================
 // USUARIOS
 // Contraseñas guardadas como hash salteado (SHA-256), nunca en texto plano.
@@ -313,7 +320,7 @@ function renderAtalayaCard(crono) {
 
 function getPersonaNombre(id) {
   const p = state.personas.find(x => x.id === id);
-  return p ? `${p.nombre} ${p.apellido}` : '—';
+  return p ? esc(`${p.nombre} ${p.apellido}`) : '—';
 }
 
 // ===================================================
@@ -333,7 +340,7 @@ function openAtalayaModal() {
         <label class="atalaya-role-row ${at.conductorTitular === p.id ? '' : ''}" id="atalaya-row-${p.id}">
           <input type="radio" name="atalaya-conductor" value="${p.id}" ${activeId === p.id ? 'checked' : ''} />
           <div style="flex:1">
-            <div style="font-weight:600">${p.nombre} ${p.apellido}</div>
+            <div style="font-weight:600">${esc(p.nombre)} ${esc(p.apellido)}</div>
           </div>
           ${at.conductorTitular === p.id ? '<span class="atalaya-position-label">Titular asignado</span>' : ''}
           ${at.suplentes && at.suplentes.includes(p.id) ? '<span class="atalaya-position-label">Suplente</span>' : ''}
@@ -341,7 +348,7 @@ function openAtalayaModal() {
     + `<hr style="margin:1rem 0;border:none;border-top:1px solid var(--border)">
       <p class="info-text" style="margin-bottom:0.75rem">¿Querés cambiar el titular para futuras generaciones?</p>
       <select id="atalaya-titular-select" class="select-input" style="width:100%">
-        ${conductores.map(p => `<option value="${p.id}" ${at.conductorTitular === p.id ? 'selected' : ''}>${p.nombre} ${p.apellido}</option>`).join('')}
+        ${conductores.map(p => `<option value="${p.id}" ${at.conductorTitular === p.id ? 'selected' : ''}>${esc(p.nombre)} ${esc(p.apellido)}</option>`).join('')}
       </select>`;
 
   document.getElementById('modal-atalaya').classList.remove('hidden');
@@ -378,7 +385,7 @@ function editCronograma() {
   const at = crono.atalaya || {};
 
   const safeId = s => s.replace(/\s/g,'_').replace(/[áéíóú]/g, c => ({á:'a',é:'e',í:'i',ó:'o',ú:'u'}[c]||c));
-  const optionsFor = (list, current) => `<option value="">— Sin asignar —</option>${list.map(x => `<option value="${x.id}" ${current===x.id?'selected':''}>${x.nombre} ${x.apellido}</option>`).join('')}`;
+  const optionsFor = (list, current) => `<option value="">— Sin asignar —</option>${list.map(x => `<option value="${x.id}" ${current===x.id?'selected':''}>${esc(x.nombre)} ${esc(x.apellido)}</option>`).join('')}`;
 
   document.getElementById('editar-asig-content').innerHTML = `
     <div class="edit-asig-section">
@@ -396,7 +403,7 @@ function editCronograma() {
     <div class="edit-asig-section">
       <h4>Conferencia</h4>
       <div class="checkbox-group" style="padding:0.25rem 0 0.5rem">
-        ${personasConf.map(x => `<label class="checkbox-item"><input type="checkbox" name="editConf" value="${x.id}" ${crono.conferencia?.includes(x.id)?'checked':''}/>${x.nombre} ${x.apellido}</label>`).join('')}
+        ${personasConf.map(x => `<label class="checkbox-item"><input type="checkbox" name="editConf" value="${x.id}" ${crono.conferencia?.includes(x.id)?'checked':''}/>${esc(x.nombre)} ${esc(x.apellido)}</label>`).join('')}
       </div>
     </div>
     <div class="edit-asig-section">
@@ -407,7 +414,7 @@ function editCronograma() {
         <label style="width:auto;font-size:0.75rem;color:var(--text-secondary)">Suplentes Conductor:</label>
       </div>
       <div class="checkbox-group" style="padding-bottom:0.5rem">
-        ${personasAtCond.map(x => `<label class="checkbox-item"><input type="checkbox" name="editAtSup" value="${x.id}" ${at.suplentes?.includes(x.id)?'checked':''}/>${x.nombre} ${x.apellido}</label>`).join('')}
+        ${personasAtCond.map(x => `<label class="checkbox-item"><input type="checkbox" name="editAtSup" value="${x.id}" ${at.suplentes?.includes(x.id)?'checked':''}/>${esc(x.nombre)} ${esc(x.apellido)}</label>`).join('')}
       </div>
     </div>`;
 
@@ -718,11 +725,11 @@ function enviarWhatsApp() {
     if (!p) return '';
     const rolesLabel = roles.map(r => `${r.dept} — ${r.puesto}`).join(', ');
     return `<div class="wa-person-row">
-      <div class="avatar small">${p.nombre[0]}</div>
+      <div class="avatar small">${esc(p.nombre[0])}</div>
       <div class="wa-role-info">
-        <strong>${p.nombre} ${p.apellido}</strong>
+        <strong>${esc(p.nombre)} ${esc(p.apellido)}</strong>
         <small>${rolesLabel}</small>
-        ${!p.celular ? '<span class="wa-no-phone">⚠ Sin número de celular</span>' : `<small>${p.celular}</small>`}
+        ${!p.celular ? '<span class="wa-no-phone">⚠ Sin número de celular</span>' : `<small>${esc(p.celular)}</small>`}
       </div>
       <input type="checkbox" ${p.celular ? 'checked' : 'disabled'} data-personid="${id}" data-fecha="${fechaLabel}" data-roles="${encodeURIComponent(rolesLabel)}" style="accent-color:var(--success);width:18px;height:18px" />
     </div>`;
@@ -740,7 +747,7 @@ function sendWhatsAppMessages() {
     if (!p || !p.celular) return;
     const roles = decodeURIComponent(cb.dataset.roles);
     const fecha = cb.dataset.fecha;
-    const msg = `Hola ${p.nombre}! 👋 Te escribimos para avisarte que el fin de semana *${fecha}* tenés asignado: *${roles}*. Muchas gracias!`;
+    const msg = `Hola ${esc(p.nombre)}! 👋 Te escribimos para avisarte que el fin de semana *${fecha}* tenés asignado: *${roles}*. Muchas gracias!`;
     setTimeout(() => {
       window.open(`https://wa.me/${p.celular}?text=${encodeURIComponent(msg)}`, '_blank');
     }, i * 800);
@@ -756,15 +763,15 @@ function sendWhatsAppMessages() {
 function renderPersonasList() {
   const q = document.getElementById('searchPersona').value.toLowerCase();
   const container = document.getElementById('personas-list');
-  const filtered = state.personas.filter(p => `${p.nombre} ${p.apellido}`.toLowerCase().includes(q));
+  const filtered = state.personas.filter(p => `${esc(p.nombre)} ${esc(p.apellido)}`.toLowerCase().includes(q));
   if (filtered.length === 0) { container.innerHTML = '<div class="empty-state">No se encontraron personas.</div>'; return; }
   container.innerHTML = filtered.map(p => {
     const deptClass = d => d === 'Audio y Video' ? 'AudioVideo' : d === 'Estudio Atalaya' ? 'EstudioAtalaya' : d.replace(/ /g,'');
     return `<div class="persona-card">
-      <div class="avatar">${p.nombre[0]}${p.apellido[0]}</div>
+      <div class="avatar">${esc(p.nombre[0])}${esc(p.apellido[0])}</div>
       <div class="persona-info">
-        <div class="persona-name">${p.nombre} ${p.apellido}</div>
-        ${p.celular ? `<div class="persona-phone">📱 ${p.celular}</div>` : ''}
+        <div class="persona-name">${esc(p.nombre)} ${esc(p.apellido)}</div>
+        ${p.celular ? `<div class="persona-phone">📱 ${esc(p.celular)}</div>` : ''}
         <div class="persona-depts">${p.departamentos.map(d => `<span class="dept-pill ${deptClass(d)}">${d}</span>`).join('')}</div>
       </div>
       <div class="persona-actions">
@@ -854,8 +861,8 @@ function renderDepartamentos() {
             else if (dept === 'Audio y Video') roles = p.rolesAV || [];
             else if (dept === 'Estudio Atalaya') roles = p.rolesAtalaya || [];
             return `<div class="dept-member-row">
-              <div class="avatar small">${p.nombre[0]}</div>
-              <div class="dept-member-name">${p.nombre} ${p.apellido}</div>
+              <div class="avatar small">${esc(p.nombre[0])}</div>
+              <div class="dept-member-name">${esc(p.nombre)} ${esc(p.apellido)}</div>
               ${roles.length ? `<div class="dept-member-roles">${roles.join(', ')}</div>` : ''}
             </div>`;
           }).join('')}

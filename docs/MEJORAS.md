@@ -27,8 +27,11 @@ Ordenadas por prioridad. La columna **Estado** dice cuáles ya están hechas
 | O2 | Publicar los Apps Script con `clasp` | Hoy es copiar y pegar a mano | Pendiente (necesita tu cuenta de Google) |
 | T1 | Registrar una manzana sin ID | El mapa (o cualquiera con sesión) podía dejar una fila sin ID en "Registro" | ✅ Hecha (05/12/2026, publicar Territorios) |
 | T2 | JSONP de Auth sin validar el `callback` | Igual que D, en el script de Auth | ✅ Hecha (05/12/2026, publicar Auth) |
-| R1 | "Revisitas" del script de Auth abierto | `?action=list&user=X` y `?action=save` leen y escriben las revisitas de cualquier usuario sin sesión (nombres, direcciones, coordenadas). En este repo nada lo usa | Pendiente: decidir si se cierra con sesión o se saca |
+| R1 | "Revisitas" del script de Auth abierto | `?action=list&user=X` y `?action=save` leen y escriben las revisitas de cualquier usuario sin sesión (nombres, direcciones, coordenadas). En este repo nada lo usa | ✅ Hecha (07/12/2026): se sacó del script; los datos siguen en la pestaña RevisitasEstudios. Publicar Auth |
 | R2 | Admins del mapa por nombre de usuario | `isAdmin_` de Territorios da admin a las cuentas `sinchausti`, `santiagoi1212` y `santiago` aunque su rol no sea admin; y `?op=last` (último registro de una manzana) no pide sesión | Pendiente (bajo riesgo: las cuentas las crea solo el admin) |
+| X1 | Nombres sin escapar en Departamentos | `app.js` (gestionDepartamentos.html) metía nombres y celulares en HTML sin escapar: un nombre con `<img onerror>` se ejecutaba | ✅ Hecha (07/12/2026) |
+| X2 | Librerías de CDN sin verificar | Leaflet y Chart.js se cargaban sin `integrity`, y `territoriosSalinas.html` usaba siempre la última versión de Leaflet | ✅ Hecha (07/12/2026): fijadas en Leaflet 1.9.4 y Chart.js 4.4.1 con `integrity` |
+| X3 | `npm test` no andaba con Node 22 o más nuevo | `node --test tests/` ya no acepta carpetas | ✅ Hecha (07/12/2026): `node --test tests/*.test.js` |
 
 ## Qué hay que hacer para que las mejoras hechas funcionen
 
