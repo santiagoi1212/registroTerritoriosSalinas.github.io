@@ -5,7 +5,14 @@
 //   "Pedidos"        -> quienes NECESITAN lugar       (tipo 'transporte')
 //   "Ofrecimientos"  -> quienes OFRECEN lugares       (tipo 'vehiculo')
 //   "Asignaciones"   -> quién lleva a quién, por reunión (tipo 'asignacion')
-// Las pestañas y sus encabezados se crean solos la primera vez.
+// Las pestañas y sus encabezados se crean solos la primera vez (y a las
+// pestañas viejas se les agregan solas las columnas nuevas Celular y Evento).
+//
+// Es PÚBLICO a propósito (pedido del 07/12/2026): cualquiera con el link se
+// anota, ofrece su auto, empareja y deshace, sin iniciar sesión, y los
+// celulares se ven en la página para que conductor y pasajero se contacten.
+// Cada anotado lleva el evento (ej. "2026-12-13"): la página muestra solo
+// los del evento actual, así los de eventos anteriores no se mezclan.
 //
 // Hacia las páginas responde EXACTAMENTE igual que el script anterior (una
 // lista de registros {id, nombre, tipo, asientos, grupo, timestamp}), así no
@@ -29,8 +36,8 @@ const TZ = 'America/Montevideo';
 const URL_SCRIPT_ANTERIOR = 'https://script.google.com/macros/s/AKfycbxR_oIF9-XTlQMwUydFAAAhbho6jx0tmJBYhq47ARVRQSur6Rfa7s8LuFYRT0SL1bvX/exec';
 
 const ENCABEZADOS = {
-  [HOJA_PEDIDOS]:       ['ID', 'Nombre', 'Grupo', 'Asientos que necesita', 'Registrado'],
-  [HOJA_OFRECIMIENTOS]: ['ID', 'Nombre', 'Grupo', 'Asientos que ofrece', 'Registrado'],
+  [HOJA_PEDIDOS]:       ['ID', 'Nombre', 'Grupo', 'Asientos que necesita', 'Registrado', 'Celular', 'Evento'],
+  [HOJA_OFRECIMIENTOS]: ['ID', 'Nombre', 'Grupo', 'Asientos que ofrece', 'Registrado', 'Celular', 'Evento'],
   [HOJA_ASIGNACIONES]:  ['ID', 'Reunión', 'Pasajero', 'Conductor', 'Asientos', 'ID pedido', 'ID vehículo', 'Registrado'],
 };
 
@@ -44,10 +51,14 @@ function hoja_(nombre) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let h = ss.getSheetByName(nombre);
   if (!h) h = ss.insertSheet(nombre);
+  const enc = ENCABEZADOS[nombre];
   if (h.getLastRow() === 0) {
-    h.appendRow(ENCABEZADOS[nombre]);
-    h.getRange(1, 1, 1, ENCABEZADOS[nombre].length).setFontWeight('bold');
+    h.appendRow(enc);
+    h.getRange(1, 1, 1, enc.length).setFontWeight('bold');
     h.setFrozenRows(1);
+  } else if (h.getLastColumn() < enc.length) {
+    // Pestaña de antes (sin Celular / Evento): se completan los encabezados.
+    h.getRange(1, 1, 1, enc.length).setValues([enc]).setFontWeight('bold');
   }
   return h;
 }
@@ -64,18 +75,30 @@ function fechaIso_(v) {
   return v ? String(v) : '';
 }
 
+// La planilla puede convertir "2026-12-13" en fecha: se vuelve a texto.
+function textoEvento_(v) {
+  if (v instanceof Date && !isNaN(v)) return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
+  return v ? String(v).trim() : '';
+}
+
+function limpiarCelular_(c) {
+  const s = String(c || '').trim().slice(0, 30);
+  if (s && (s.replace(/\D/g, '').length < 8)) throw new Error('Celular inválido');
+  return s;
+}
+
 /* ======================= Lectura (formato de siempre) ======================= */
 function listarRegistros_() {
   const out = [];
 
   filas_(HOJA_PEDIDOS).forEach(f => {
     if (!f[0]) return;
-    out.push({ id: String(f[0]), nombre: String(f[1]), tipo: 'transporte', grupo: f[2], asientos: Number(f[3]) || 0, timestamp: fechaIso_(f[4]) });
+    out.push({ id: String(f[0]), nombre: String(f[1]), tipo: 'transporte', grupo: f[2], asientos: Number(f[3]) || 0, timestamp: fechaIso_(f[4]), celular: String(f[5] || ''), evento: textoEvento_(f[6]) });
   });
 
   filas_(HOJA_OFRECIMIENTOS).forEach(f => {
     if (!f[0]) return;
-    out.push({ id: String(f[0]), nombre: String(f[1]), tipo: 'vehiculo', grupo: f[2], asientos: Number(f[3]) || 0, timestamp: fechaIso_(f[4]) });
+    out.push({ id: String(f[0]), nombre: String(f[1]), tipo: 'vehiculo', grupo: f[2], asientos: Number(f[3]) || 0, timestamp: fechaIso_(f[4]), celular: String(f[5] || ''), evento: textoEvento_(f[6]) });
   });
 
   // Las páginas esperan la asignación "empaquetada" como antes:
@@ -117,8 +140,9 @@ function agregar_(r) {
     const asientos = Number(r.asientos) || 0;
     if (!nombre) throw new Error('Falta el nombre');
     if (asientos < 1) throw new Error('Cantidad de asientos inválida');
+    if (asientos > 50) throw new Error('Cantidad de asientos inválida');
     hoja_(tipo === 'transporte' ? HOJA_PEDIDOS : HOJA_OFRECIMIENTOS)
-      .appendRow([id, nombre, r.grupo || '', asientos, ahora]);
+      .appendRow([id, nombre.slice(0, 80), r.grupo || '', asientos, ahora, limpiarCelular_(r.celular), String(r.evento || '').trim().slice(0, 20)]);
     return;
   }
 
@@ -157,6 +181,7 @@ function actualizar_(r) {
         if (!(n >= 1)) throw new Error('Cantidad de asientos inválida');
         h.getRange(i + 2, 4).setValue(n);
       }
+      if (r.celular != null) h.getRange(i + 2, 6).setValue(limpiarCelular_(r.celular));
       return true;
     }
   }
@@ -239,12 +264,13 @@ function verificarSesion_(token) {
   return { ok: true, usuario: String(datos.u || ''), rol: String(datos.r || '').trim().toLowerCase(), nombre: String(datos.n || ''), grupo: String(datos.g || '').trim() };
 }
 
-// Anotarse (add) queda ABIERTO: transporte.html se comparte por link y no
-// sabemos si alguien lo usa sin iniciar sesión. Modificar y borrar piden
-// sesión (cualquier usuario logueado). Para exigirla también al anotarse,
-// poner esto en true.
+// Todo abierto (ver arriba): anotarse, emparejar, modificar y borrar no
+// piden sesión. Para volver a exigirla (cualquier usuario logueado), poner
+// MODIFICAR_REQUIERE_SESION en true (modificar y borrar) y/o
+// ANOTARSE_REQUIERE_SESION (anotarse y emparejar).
 const ANOTARSE_REQUIERE_SESION = false;
-const ACCIONES_CON_SESION = ['update', 'delete'];
+const MODIFICAR_REQUIERE_SESION = false;
+const ACCIONES_CON_SESION = MODIFICAR_REQUIERE_SESION ? ['update', 'delete'] : [];
 
 function doPost(e) {
   const lock = LockService.getScriptLock();

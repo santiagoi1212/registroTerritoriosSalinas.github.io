@@ -77,7 +77,7 @@
   }
 
   label{display:block;font-size:0.82rem;font-weight:600;color:var(--text);margin-bottom:6px;}
-  input[type=text], input[type=number], select{
+  input[type=text], input[type=tel], input[type=number], select{
     width:100%;
     padding:10px 12px;
     border:1px solid #334155;
@@ -151,6 +151,13 @@
   .entry:last-child{border-bottom:none;}
   .entry .who{font-weight:600;}
   .entry .meta{color:var(--muted);font-size:0.8rem;}
+  .ayuda{color:var(--muted);font-size:0.76rem;margin:-10px 0 16px;}
+  .evento{background:rgba(37,99,235,.15);border:1px solid rgba(37,99,235,.45);border-radius:12px;padding:12px 14px;margin:14px 0 0;font-size:0.92rem;}
+  .evento b{display:block;font-size:1.02rem;margin-bottom:2px;}
+  a.wa{display:inline-block;margin-top:4px;color:#4ade80;font-size:0.82rem;font-weight:600;text-decoration:none;}
+  a.wa:hover{text-decoration:underline;}
+  .contactos{display:flex;flex-wrap:wrap;gap:4px 14px;}
+  @media (max-width:600px){ input,select{font-size:16px !important;} }
   .entry .del{
     background:none;border:none;color:var(--muted);cursor:pointer;font-size:0.76rem;
     padding:8px 10px;border-radius:5px;
@@ -229,7 +236,8 @@
   <header>
     <div class="route-line"></div>
     <h1>Coordinación de transporte</h1>
-    <p class="subtitle">Registrá si tenés vehículo o necesitás uno, y mirá cómo quedan los arreglos en cada reunión.</p>
+    <p class="subtitle">Anotate si tenés lugar en tu auto o si necesitás que te lleven. Cualquiera puede emparejar: en "Asignar" se elige quién va con quién.</p>
+    <div class="evento" id="evento-banner"></div>
   </header>
 
   <nav>
@@ -242,7 +250,11 @@
   <div id="view-registro">
     <div class="card">
       <label for="nombre">Nombre</label>
-      <input type="text" id="nombre" placeholder="Tu nombre">
+      <input type="text" id="nombre" placeholder="Tu nombre y apellido" maxlength="80">
+
+      <label for="celular">Celular</label>
+      <input type="tel" id="celular" placeholder="Ej: 099 123 456" maxlength="30" autocomplete="tel" aria-describedby="celular-ayuda">
+      <p class="ayuda" id="celular-ayuda">Se muestra en esta página, para que te puedan escribir por WhatsApp.</p>
 
       <label>¿Tenés vehículo?</label>
       <div class="choice-group">
@@ -255,9 +267,9 @@
         <input type="number" id="asientos" min="1" placeholder="Ej: 3">
       </div>
 
-      <label for="grupo">Grupo</label>
+      <label for="grupo">Grupo (opcional)</label>
       <select id="grupo">
-        <option value="">Elegí un grupo</option>
+        <option value="">No sé / otro</option>
         <option value="1">Grupo 1</option>
         <option value="2">Grupo 2</option>
         <option value="3">Grupo 3</option>
@@ -269,12 +281,12 @@
       <div class="msg" id="msg-registro"></div>
     </div>
 
-    <div class="list-title">Tienen vehículo</div>
+    <div class="list-title">Ofrecen lugar en su auto</div>
     <div class="card" id="lista-vehiculos">
       <div class="cargando-inline"><span class="spinner-sm"></span> Cargando registros…</div>
     </div>
 
-    <div class="list-title">Piden traslado</div>
+    <div class="list-title">Necesitan que los lleven</div>
     <div class="card" id="lista-transporte">
       <div class="cargando-inline"><span class="spinner-sm"></span> Cargando registros…</div>
     </div>
@@ -289,19 +301,13 @@
 
   <!-- ASIGNAR -->
   <div id="view-asignar" style="display:none;">
-    <p class="subtitle" style="margin-bottom:16px;">Elegí un vehículo con lugares libres para cada pedido pendiente. Las asignaciones son por reunión.</p>
-
-    <label for="sel-reunion">Reunión</label>
-    <select id="sel-reunion">
-      <option value="2026-09-29">Martes 29/9</option>
-      <option value="2026-10-02">Viernes 2/10</option>
-      <option value="2026-10-06">Martes 6/10</option>
-      <option value="2026-10-09">Viernes 9/10</option>
-    </select>
+    <p class="subtitle" style="margin-bottom:16px;">Elegí un auto con lugares libres para cada persona que necesita que la lleven, o tocá "Auto-emparejar" (prioriza autos del mismo grupo).</p>
+    <!-- Hoy hay un solo evento (EVENTO, abajo): el selector queda oculto. -->
+    <select id="sel-reunion" hidden></select>
 
     <div class="auto-row">
-      <button class="btn-mini" id="btn-auto-dia" type="button">Auto-emparejar este día</button>
-      <button class="btn-mini alt" id="btn-auto-todos" type="button">Auto-emparejar todos los días</button>
+      <button class="btn-mini" id="btn-auto-dia" type="button">Auto-emparejar</button>
+      <button class="btn-mini alt" id="btn-auto-todos" type="button" hidden>Auto-emparejar todos los días</button>
     </div>
 
     <div class="summary-top" id="asignar-top"></div>
@@ -322,8 +328,36 @@
 // La URL vive en app-config.js (TRASLADO_API_URL), compartida con la otra página de traslado.
 const WEBAPP_URL = (window.APP_CONFIG && window.APP_CONFIG.TRASLADO_API_URL) || 'https://script.google.com/macros/s/AKfycbxR_oIF9-XTlQMwUydFAAAhbho6jx0tmJBYhq47ARVRQSur6Rfa7s8LuFYRT0SL1bvX/exec';
 
+// El evento para el que se organiza el transporte. Para uno nuevo, cambiar
+// esto: los anotados de eventos anteriores quedan en la planilla pero no se
+// muestran (cada registro guarda su "evento").
+const EVENTO = {
+  key: '2026-12-13',
+  titulo: 'Despedida de los Taroco',
+  cuando: 'Domingo 13/12 a las 13 h'
+};
+
 let tipoSeleccionado = null;
 let registros = [];
+
+// Celular uruguayo -> número para wa.me (598 + número sin el 0).
+function numeroWhatsApp(celular){
+  const d = String(celular || '').replace(/\D/g, '');
+  if (/^5989\d{7}$/.test(d)) return d;
+  if (/^09\d{7}$/.test(d)) return '598' + d.slice(1);
+  if (/^9\d{7}$/.test(d)) return '598' + d;
+  return null;
+}
+function contactoHtml(r){
+  if (!r || !r.celular) return '';
+  const n = numeroWhatsApp(r.celular);
+  const texto = 'Hola ' + String(r.nombre || '').split(' ')[0] + '! Te escribo por el transporte para la ' + EVENTO.titulo + ' (' + EVENTO.cuando + ').';
+  return n
+    ? `<a class="wa" href="https://wa.me/${n}?text=${encodeURIComponent(texto)}" target="_blank" rel="noopener">💬 ${escapeHtml(r.celular)}</a>`
+    : `<span class="meta">📞 ${escapeHtml(r.celular)}</span>`;
+}
+function grupoTxt(r){ return r && r.grupo ? 'Grupo ' + escapeHtml(String(r.grupo)) : 'Sin grupo'; }
+document.getElementById('evento-banner').innerHTML = '<b>🚐 ' + EVENTO.titulo + '</b>' + EVENTO.cuando;
 
 function uid(){
   return 'r' + Date.now() + Math.random().toString(36).slice(2,8);
@@ -363,7 +397,7 @@ async function cargarRegistros(){
     primeraCarga = false;
     const guardado = leerCacheRegistros_();
     if(guardado && guardado.registros.length){
-      registros = guardado.registros;
+      registros = guardado.registros.filter(r => r.tipo === 'asignacion' || String(r.evento || '') === EVENTO.key);
       setTimeout(refrescarVistaActiva, 0); // ahora sí, por red
       return registros;
     }
@@ -377,7 +411,9 @@ async function cargarRegistros(){
       const res = await fetch(WEBAPP_URL + '?t=' + Date.now());
       const data = await res.json();
       if(!Array.isArray(data)) throw new Error((data && data.error) || 'Respuesta inesperada');
-      registros = data;
+      // Solo los anotados de este evento (los emparejamientos se filtran por
+      // reunión más abajo).
+      registros = data.filter(r => r.tipo === 'asignacion' || String(r.evento || '') === EVENTO.key);
       guardarCacheRegistros_(registros);
       return registros;
     }catch(e){
@@ -411,8 +447,9 @@ async function agregarRegistro(registro){
   }
 }
 
-async function eliminarRegistroRemoto(id){
+async function eliminarRegistroRemoto(id, pregunta){
   if(!urlConfigurada()) return false;
+  if(pregunta && !confirm(pregunta)) return false;
   try{
     const res = await fetch(WEBAPP_URL, {
       method: 'POST',
@@ -497,12 +534,13 @@ function mostrarMsg(texto, ok){
 
 document.getElementById('btn-registrar').addEventListener('click', async () => {
   const nombre = document.getElementById('nombre').value.trim();
+  const celular = document.getElementById('celular').value.trim();
   const grupo = document.getElementById('grupo').value;
   const asientos = parseInt(inputAsientos.value, 10);
 
   if(!nombre){ mostrarMsg('Ingresá tu nombre.', false); return; }
   if(!tipoSeleccionado){ mostrarMsg('Elegí si tenés vehículo o necesitás transporte.', false); return; }
-  if(!grupo){ mostrarMsg('Elegí tu grupo.', false); return; }
+  if(!numeroWhatsApp(celular) && celular.replace(/\D/g, '').length < 8){ mostrarMsg('Ingresá tu celular (ej: 099 123 456).', false); return; }
   if(!asientos || asientos < 1){ mostrarMsg('Ingresá una cantidad de asientos válida.', false); return; }
 
   const btn = document.getElementById('btn-registrar');
@@ -513,13 +551,16 @@ document.getElementById('btn-registrar').addEventListener('click', async () => {
     nombre,
     tipo: tipoSeleccionado,
     asientos,
-    grupo
+    grupo,
+    celular,
+    evento: EVENTO.key
   });
   btn.disabled = false;
 
   if(resultado.ok){
     mostrarMsg('¡Registrado! Ya aparecés en la lista de abajo.', true);
     document.getElementById('nombre').value = '';
+    document.getElementById('celular').value = '';
     inputAsientos.value = '';
     document.getElementById('grupo').value = '';
     tipoSeleccionado = null;
@@ -538,9 +579,10 @@ function renderListaEntry(r){
     <div class="entry" data-id="${r.id}">
       <div>
         <div class="who">${escapeHtml(r.nombre)}</div>
-        <div class="meta">Grupo ${r.grupo} · ${r.tipo === 'vehiculo' ? `${r.asientos} asiento(s) disponible(s)` : `necesita ${r.asientos} asiento(s)`}</div>
+        <div class="meta">${grupoTxt(r)} · ${r.tipo === 'vehiculo' ? `${r.asientos} lugar(es) libre(s)` : `necesita ${r.asientos} lugar(es)`}</div>
+        ${contactoHtml(r)}
       </div>
-      <button class="del" data-id="${r.id}">Eliminar</button>
+      <button class="del" data-id="${escapeHtml(r.id)}" data-nombre="${escapeHtml(r.nombre)}">Quitar</button>
     </div>
   `;
 }
@@ -550,7 +592,8 @@ function wireDelBotones(cont){
     btn.addEventListener('click', async () => {
       const id = btn.getAttribute('data-id');
       btn.disabled = true;
-      await eliminarRegistroRemoto(id);
+      const ok = await eliminarRegistroRemoto(id, '¿Quitar a ' + btn.getAttribute('data-nombre') + ' de la lista? También se deshacen sus emparejamientos.');
+      if(!ok) btn.disabled = false;
       refrescarListaRegistros();
     });
   });
@@ -573,11 +616,11 @@ async function refrescarListaRegistros(){
 
   listaVehiculos.innerHTML = vehiculos.length
     ? vehiculos.map(renderListaEntry).join('')
-    : '<div class="empty">Todavía no hay nadie con vehículo registrado.</div>';
+    : '<div class="empty">Todavía nadie ofreció lugar en su auto.</div>';
 
   listaTransporte.innerHTML = transporte.length
     ? transporte.map(renderListaEntry).join('')
-    : '<div class="empty">Todavía no hay nadie pidiendo traslado.</div>';
+    : '<div class="empty">Todavía nadie pidió que lo lleven.</div>';
 
   wireDelBotones(listaVehiculos);
   wireDelBotones(listaTransporte);
@@ -611,8 +654,11 @@ async function refrescarResumen(){
       const pedidoNombre = pedidoRec ? pedidoRec.nombre : (partesEtiqueta[0] || 'pedido eliminado');
       const vehiculoNombre = vehiculoRec ? vehiculoRec.nombre : (partesEtiqueta[1] || 'vehículo eliminado');
       return `<div class="entry" style="padding:7px 0;font-size:0.85rem;">
-        <span>${escapeHtml(pedidoNombre)} → ${escapeHtml(vehiculoNombre)}</span>
-        <span class="meta">${a.asientos} asiento(s)</span>
+        <div>
+          <span>${escapeHtml(pedidoNombre)} va con ${escapeHtml(vehiculoNombre)}</span>
+          <div class="contactos">${contactoHtml(pedidoRec)}${contactoHtml(vehiculoRec)}</div>
+        </div>
+        <span class="meta">${a.asientos} lugar(es)</span>
       </div>`;
     }).join('');
 
@@ -629,7 +675,7 @@ async function refrescarResumen(){
           <span class="g-name">${reu.label}</span>
           <span class="balance ${balanceClass}">${balanceTxt}</span>
         </div>
-        ${filasAsignadas || '<div class="empty">Todavía no hay asignaciones para este día.</div>'}
+        ${filasAsignadas || '<div class="empty">Todavía no hay emparejamientos.</div>'}
         ${pendienteTxt}
       </div>
     `;
@@ -638,8 +684,8 @@ async function refrescarResumen(){
   document.getElementById('resumen-grupos').innerHTML = cardsHtml;
 
   document.getElementById('resumen-top').innerHTML = `
-    <div class="box"><div class="num">${totalAsignaciones}</div><div class="lbl">asignaciones hechas (todas las reuniones)</div></div>
-    <div class="box"><div class="num">${totalPendientes}</div><div class="lbl">asientos aún sin asignar</div></div>
+    <div class="box"><div class="num">${totalAsignaciones}</div><div class="lbl">emparejamientos hechos</div></div>
+    <div class="box"><div class="num">${totalPendientes}</div><div class="lbl">lugares que todavía faltan</div></div>
   `;
 }
 
@@ -654,14 +700,10 @@ document.getElementById('btn-refrescar').addEventListener('click', (e) => {
 // grupo = id del vehículo, asientos = cantidad asignada. Cada asignación vale
 // solo para la reunión indicada; los mismos pedidos/vehículos se pueden volver
 // a emparejar distinto en otra reunión.
-const REUNIONES = [
-  { key: '2026-09-29', label: 'Martes 29/9' },
-  { key: '2026-10-02', label: 'Viernes 2/10' },
-  { key: '2026-10-06', label: 'Martes 6/10' },
-  { key: '2026-10-09', label: 'Viernes 9/10' }
-];
+const REUNIONES = [{ key: EVENTO.key, label: EVENTO.titulo + ' · ' + EVENTO.cuando }];
 
 const selReunion = document.getElementById('sel-reunion');
+selReunion.innerHTML = REUNIONES.map(r => `<option value="${r.key}">${escapeHtml(r.label)}</option>`).join('');
 (function preseleccionarReunion(){
   const hoy = new Date(); hoy.setHours(0,0,0,0);
   const proxima = REUNIONES.find(r => new Date(r.key + 'T00:00:00') >= hoy);
@@ -824,21 +866,22 @@ async function refrescarAsignar(){
   const totalPendiente = pendientes.reduce((s,p) => s + p.pendiente, 0);
   const totalLibres = vehiculosLibres.reduce((s,v) => s + v.libres, 0);
   document.getElementById('asignar-top').innerHTML = `
-    <div class="box"><div class="num">${totalPendiente}</div><div class="lbl">asientos por asignar</div></div>
-    <div class="box"><div class="num">${totalLibres}</div><div class="lbl">asientos libres en vehículos</div></div>
+    <div class="box"><div class="num">${totalPendiente}</div><div class="lbl">lugares que faltan</div></div>
+    <div class="box"><div class="num">${totalLibres}</div><div class="lbl">lugares libres en autos</div></div>
   `;
 
   if(pendientes.length === 0){
     contPendientes.innerHTML = '<div class="empty">No hay pedidos pendientes de asignar.</div>';
   } else {
     contPendientes.innerHTML = pendientes.map(p => {
-      const opciones = vehiculosLibres.map(v => `<option value="${v.id}" data-libres="${v.libres}">${escapeHtml(v.nombre)} · Grupo ${v.grupo} · ${v.libres} libre(s)</option>`).join('');
+      const opciones = vehiculosLibres.map(v => `<option value="${escapeHtml(v.id)}" data-libres="${v.libres}">${escapeHtml(v.nombre)} · ${grupoTxt(v)} · ${v.libres} libre(s)</option>`).join('');
       return `
-      <div class="assign-item" data-pedido="${p.id}">
+      <div class="assign-item" data-pedido="${escapeHtml(p.id)}">
         <div class="entry">
           <div>
             <div class="who">${escapeHtml(p.nombre)}</div>
-            <div class="meta">Grupo ${p.grupo} · pendiente ${p.pendiente} de ${p.asientos} asiento(s)${p.asignado ? ` · ya asignado ${p.asignado}` : ''}</div>
+            <div class="meta">${grupoTxt(p)} · le faltan ${p.pendiente} de ${p.asientos} lugar(es)${p.asignado ? ` · ya tiene ${p.asignado}` : ''}</div>
+            ${contactoHtml(p)}
           </div>
         </div>
         <div class="assign-row">
@@ -905,14 +948,14 @@ async function refrescarAsignar(){
       const partesEtiqueta = a.etiqueta.split(' → ');
       const pedidoNombre = pedidoRec ? pedidoRec.nombre : (partesEtiqueta[0] || 'pedido eliminado');
       const vehiculoNombre = vehiculoRec ? vehiculoRec.nombre : (partesEtiqueta[1] || 'vehículo eliminado');
-      const grupo = pedidoRec ? pedidoRec.grupo : '';
       return `
-      <div class="entry" data-id="${a.id}">
+      <div class="entry" data-id="${escapeHtml(a.id)}">
         <div>
-          <div class="who">${escapeHtml(pedidoNombre)} → ${escapeHtml(vehiculoNombre)}</div>
-          <div class="meta">${a.asientos} asiento(s)${grupo ? ' · Grupo ' + grupo : ''}</div>
+          <div class="who">${escapeHtml(pedidoNombre)} va con ${escapeHtml(vehiculoNombre)}</div>
+          <div class="meta">${a.asientos} lugar(es)</div>
+          <div class="contactos">${contactoHtml(pedidoRec)}${contactoHtml(vehiculoRec)}</div>
         </div>
-        <button class="del" data-id="${a.id}">Quitar</button>
+        <button class="del" data-id="${escapeHtml(a.id)}" data-nombre="${escapeHtml(pedidoNombre + ' con ' + vehiculoNombre)}">Deshacer</button>
       </div>`;
     }).join('');
 
@@ -920,7 +963,8 @@ async function refrescarAsignar(){
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-id');
         btn.disabled = true;
-        await eliminarRegistroRemoto(id);
+        const ok = await eliminarRegistroRemoto(id, '¿Deshacer el emparejamiento de ' + btn.getAttribute('data-nombre') + '?');
+        if(!ok) btn.disabled = false;
         refrescarAsignar();
       });
     });

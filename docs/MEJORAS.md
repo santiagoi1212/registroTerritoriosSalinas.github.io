@@ -42,6 +42,7 @@ Ordenadas por prioridad. La columna **Estado** dice cuáles ya están hechas
 | F4 | Registro de cambios | No se sabía quién cambió qué | ✅ Hecha (07/12/2026): pestaña "Cambios" de la planilla de Publicadores y vista `publicadores.html?vista=cambios` (admin). **Publicar Publicadores**; anota desde ese momento |
 | F5 | Registro de cambios del mapa | No se sabía quién registró o borró una manzana ni quién cambió un personal | ✅ Hecha (07/12/2026): pestaña "Cambios" de la planilla de Territorios (`?read=cambios`, solo admin según el token); la vista de cambios junta los dos. **Publicar Territorios** |
 | F6 | Formulario de informes sin conexión | Sin señal el informe se perdía | ✅ Hecha (07/12/2026): se guarda en el celular y se manda solo al volver la señal; `informes/sw.js` deja abrir la página sin conexión (siempre usa la red si hay) |
+| F7 | Transporte público para la despedida | Estaba oculto y con reuniones viejas | ✅ Hecha (07/12/2026): `traslado.html` público (en el menú y en la pantalla sin sesión), un evento (domingo 13/12, 13 h), celular con WhatsApp, emparejar y deshacer sin sesión. **Publicar Traslado** |
 | O5 | Test de sintaxis de todos los JS | Un error en un archivo que ningún test carga dejaba la pantalla rota | ✅ Hecha (07/12/2026): `tests/sintaxis.test.js` |
 
 ## Qué hay que hacer para que las mejoras hechas funcionen

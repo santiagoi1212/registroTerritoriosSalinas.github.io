@@ -42,10 +42,10 @@ test("portal: todos los links del menú apuntan a archivos que existen", () => {
   });
 });
 
-test("portal: los links de la pantalla sin sesión existen y son el informe y los datos personales", () => {
+test("portal: los links de la pantalla sin sesión existen y son el informe, los datos personales y Transporte", () => {
   const bloque = extraer('<div id="locked"', '<div id="home"');
   const links = [...bloque.matchAll(/href="([^"]+)"/g)].map(m => m[1]);
-  assert.deepEqual(links.sort(), ["./datos-personales.html", "./informes/index.html"]);
+  assert.deepEqual(links.sort(), ["./datos-personales.html", "./informes/index.html", "./traslado.html"]);
   links.forEach(l => assert.ok(fs.existsSync(path.join(RAIZ, l)), l));
 });
 

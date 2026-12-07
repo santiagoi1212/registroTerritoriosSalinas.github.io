@@ -107,7 +107,7 @@ test("S3 Territorios: sin TOKEN_SECRET se rechaza toda escritura", () => {
 function traslado(propiedades) {
   const entorno = crearEntorno({ "traslado": { Pedidos: [], Ofrecimientos: [], Asignaciones: [] } }, { propiedades: propiedades || PROPIEDADES_PRUEBA });
   relojEntorno = () => entorno.globals.Date.now();
-  const gas = cargarScript(path.join(RAIZ, "google-apps-script-traslado.js"), entorno, ["doGet", "doPost", "ANOTARSE_REQUIERE_SESION"]);
+  const gas = cargarScript(path.join(RAIZ, "google-apps-script-traslado.js"), entorno, ["doGet", "doPost", "ANOTARSE_REQUIERE_SESION", "MODIFICAR_REQUIERE_SESION"]);
   const post = (obj) => leerRespuesta(gas.doPost({ postData: { contents: JSON.stringify(obj) } }));
   const lista = () => leerRespuesta(gas.doGet());
   return { entorno, gas, post, lista };
@@ -123,31 +123,49 @@ test("S3 Traslado: anotarse sigue abierto (el link se comparte sin login)", () =
   assert.equal(lista().length, 1);
 });
 
-test("S3 Traslado: borrar y modificar sin sesión se rechazan y no tocan nada", () => {
-  const { post, lista } = traslado();
+test("Traslado público: sin sesión se puede modificar y borrar (pedido del 07/12/2026)", () => {
+  const { gas, post, lista } = traslado();
+  assert.equal(gas.MODIFICAR_REQUIERE_SESION, false);
   post(Object.assign({ action: "add" }, PEDIDO));
-  assert.equal(post({ action: "delete", id: "p1" }).codigo, "sin_sesion");
-  assert.equal(post({ action: "update", id: "p1", nombre: "Otro" }).codigo, "sin_sesion");
-  assert.equal(post({ action: "delete", id: "p1", token: token("publicador", { venceEn: -1 }) }).codigo, "sesion_vencida");
-  const l = lista();
-  assert.equal(l.length, 1);
-  assert.equal(l[0].nombre, "Ana");
-});
-
-test("S3 Traslado: con sesión se puede modificar y borrar", () => {
-  const { post, lista } = traslado();
-  post(Object.assign({ action: "add" }, PEDIDO));
-  assert.equal(post({ action: "update", id: "p1", nombre: "Ana María", token: token("publicador") }).ok, true);
+  assert.equal(post({ action: "update", id: "p1", nombre: "Ana María" }).ok, true);
   assert.equal(lista()[0].nombre, "Ana María");
-  assert.equal(post({ action: "delete", id: "p1", token: token("publicador") }).ok, true);
+  assert.equal(post({ action: "delete", id: "p1" }).ok, true);
   assert.equal(lista().length, 0);
 });
 
-test("S3 Traslado: sin TOKEN_SECRET no se puede borrar (no queda abierto por olvido)", () => {
-  const { post, lista } = traslado({});
-  post(Object.assign({ action: "add" }, PEDIDO));
-  assert.equal(post({ action: "delete", id: "p1", token: token("admin") }).codigo, "sin_secreto");
-  assert.equal(lista().length, 1);
+test("Traslado: guarda celular y evento, y emparejar sin sesión funciona", () => {
+  const { post, lista, entorno } = traslado();
+  assert.equal(post({ action: "add", id: "p1", tipo: "transporte", nombre: "Ana", grupo: "1", asientos: 2, celular: "099 123 456", evento: "2026-12-13" }).ok, true);
+  assert.equal(post({ action: "add", id: "v1", tipo: "vehiculo", nombre: "Beto", grupo: "1", asientos: 3, celular: "098 765 432", evento: "2026-12-13" }).ok, true);
+  assert.equal(post({ action: "add", id: "a1", tipo: "asignacion", nombre: "p1|2026-12-13|Ana → Beto", asientos: 2, grupo: "v1" }).ok, true);
+  const l = lista();
+  assert.deepEqual(l.find(r => r.id === "p1"), Object.assign({}, l.find(r => r.id === "p1"), { celular: "099 123 456", evento: "2026-12-13" }));
+  assert.equal(l.find(r => r.id === "v1").celular, "098 765 432");
+  assert.equal(l.find(r => r.id === "a1").nombre, "p1|2026-12-13|Ana → Beto");
+  assert.deepEqual(entorno.planillas.traslado.hoja("Pedidos")._datos[0].slice(5), ["Celular", "Evento"]);
+  // Borrar el pedido borra también su emparejamiento.
+  assert.equal(post({ action: "delete", id: "p1" }).borradas, 2);
+});
+
+test("Traslado: una pestaña vieja (sin Celular ni Evento) se completa sola y lo viejo queda sin evento", () => {
+  const entorno = crearEntorno({ traslado: {
+    Pedidos: [["ID", "Nombre", "Grupo", "Asientos que necesita", "Registrado"], ["viejo", "Carla", "2", 1, new Date(2026, 9, 1)]],
+    Ofrecimientos: [], Asignaciones: [],
+  } }, { propiedades: PROPIEDADES_PRUEBA });
+  const gas = cargarScript(path.join(RAIZ, "google-apps-script-traslado.js"), entorno, ["doGet", "doPost"]);
+  const viejo = leerRespuesta(gas.doGet()).find(r => r.id === "viejo");
+  assert.equal(viejo.evento, "", "no aparece en el evento nuevo");
+  leerRespuesta(gas.doPost({ postData: { contents: JSON.stringify({ action: "add", id: "n1", tipo: "transporte", nombre: "Dani", asientos: 1, celular: "091222333", evento: "2026-12-13" }) } }));
+  const h = entorno.planillas.traslado.hoja("Pedidos")._datos;
+  assert.deepEqual(h[0], ["ID", "Nombre", "Grupo", "Asientos que necesita", "Registrado", "Celular", "Evento"]);
+  assert.deepEqual(h[2].slice(5), ["091222333", "2026-12-13"]);
+});
+
+test("Traslado: celular demasiado corto o asientos de más se rechazan", () => {
+  const { post, lista } = traslado();
+  assert.match(post({ action: "add", id: "x", tipo: "transporte", nombre: "Ana", asientos: 1, celular: "123" }).error, /Celular/);
+  assert.match(post({ action: "add", id: "y", tipo: "vehiculo", nombre: "Ana", asientos: 99, celular: "099123456" }).error, /asientos/);
+  assert.equal(lista().length, 0);
 });
 
 // --- D: el registro de respaldo del mapa (GET con callback = JSONP) ---

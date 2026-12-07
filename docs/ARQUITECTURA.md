@@ -45,7 +45,7 @@ puede usar cualquiera.
 | Inactivos e irregulares | `informes-predicacion/inactivos.html` | admin, capitán, territorios | Informes |
 | Informes faltantes (WhatsApp) | `informes-predicacion/faltantes.html` | admin, capitán, territorios | Informes + Publicadores (celulares) |
 | Enviar informe | `informes/index.html` | todos | Publicadores |
-| Traslado | `traslado.html` | todos | Traslado |
+| Transporte (anotarse, emparejar) | `traslado.html` (`transporte.html` redirige ahí) | todos, sin sesión | Traslado |
 
 El menú de `index.html` y `app-auth.js` ocultan secciones según el rol, pero
 eso es solo **en el navegador**. Lo que de verdad frena es el backend.
@@ -114,8 +114,13 @@ Para un rol que vea SOLO algunas secciones: agregarlo a `ACCESOS_POR_ROL` en
   de su planilla; `?read=cambios&token=` la devuelve solo al admin (por el
   rol del token, no por el nombre de usuario).
 - **Territorios** pide sesión para toda escritura y admin (según el token)
-  para borrar y asignar personales. **Traslado** pide sesión para modificar
-  y borrar; anotarse queda abierto. Leer sigue abierto en los dos (S3).
+  para borrar y asignar personales. Leer sigue abierto (S3).
+- **Traslado** es **público a propósito** (07/12/2026): anotarse, emparejar,
+  modificar y borrar sin sesión, y los celulares se ven en la página para
+  que conductor y pasajero se contacten. Cada anotado guarda su evento;
+  `traslado.html` muestra solo los del evento de `EVENTO` (hoy la despedida
+  de los Taroco, 13/12/2026 13 h). Para otro evento, cambiar `EVENTO`.
+  `MODIFICAR_REQUIERE_SESION` vuelve a pedir sesión para modificar y borrar.
 - **Informes** (`informes-predicacion/apps-script/Code.gs`) pide sesión en
   `?action=cache` (admin: todo; los demás: su grupo; `territorios`: nada) y
   en el modo crudo `?id=&gid=` (solo admin). "Informes por grupo" ya no se
