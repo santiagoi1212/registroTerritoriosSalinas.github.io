@@ -91,6 +91,10 @@ Para un rol que vea SOLO algunas secciones: agregarlo a `ACCESOS_POR_ROL` en
 - En el sitio, `AuthApp.getApiToken()` da el token; `app-publicadores.js`
   lo expone como `PublicadoresApp.tokenApi()` y `publicadores.html` lo
   agrega a cada pedido con `conToken()`.
+- `?action=documentoUsoDatos` (Publicadores) devuelve en base64 el archivo
+  de la Autorización de Uso de Datos para adjuntarlo al **PDF de la ficha**
+  (botón *Exportar PDF*, `exportar-publicador.js`). Pide sesión siempre:
+  admin, capitán de su grupo o la persona misma.
 - **Datos personales quedan abiertos sin sesión** (decisión del 05/12/2026,
   `DATOS_PERSONALES_REQUIERE_SESION = false`): cualquiera con el link ve y
   guarda los datos de cualquiera. `?action=listaDatosPersonales` da grupo,

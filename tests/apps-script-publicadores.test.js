@@ -43,7 +43,7 @@ function preparar(opciones) {
       Publicadores: opciones.publicadores || publicadores(3),
       Respuestas: opciones.respuestas || respuestas(6, 3),
     },
-  }, { propiedades: opciones.propiedades || PROPIEDADES_PRUEBA });
+  }, { propiedades: opciones.propiedades || PROPIEDADES_PRUEBA, archivos: opciones.archivos });
   // datosConSesion: prueba el modo S4 (DATOS_PERSONALES_REQUIERE_SESION = true).
   const transformar = opciones.datosConSesion
     ? (codigo) => {
@@ -536,4 +536,33 @@ test("sesión: sin TOKEN_SECRET el login no emite apiToken (y no se rompe)", () 
   const entorno = crearEntorno({ [ID_PLANILLA]: { Publicadores: publicadores(1) } });
   const auth = cargarScript(ARCHIVO_AUTH, entorno, ["firmarTokenApi_"]);
   assert.equal(auth.firmarTokenApi_("x", "admin"), "");
+});
+
+// --- Exportación en PDF: ?action=documentoUsoDatos ---
+
+test("documentoUsoDatos: devuelve el archivo del Uso de Datos en base64", () => {
+  const archivos = { ["y".repeat(33)]: { nombre: "uso.pdf", tipo: "application/pdf", bytes: "%PDF-1.4 prueba" } };
+  const { get } = preparar({ archivos });
+  const r = get("documentoUsoDatos", { nombre: "persona numero 1" });
+  assert.equal(r.status, "ok", JSON.stringify(r));
+  assert.equal(r.nombreArchivo, "uso.pdf");
+  assert.equal(r.mimeType, "application/pdf");
+  assert.equal(Buffer.from(r.base64, "base64").toString("utf8"), "%PDF-1.4 prueba");
+});
+
+test("documentoUsoDatos: sin link avisa sinDocumento; nombre inexistente da error", () => {
+  const filas = publicadores(2);
+  filas[1][8] = "";
+  const { get } = preparar({ publicadores: filas });
+  assert.equal(get("documentoUsoDatos", { nombre: "Persona Numero 1" }).sinDocumento, true);
+  assert.equal(get("documentoUsoDatos", { nombre: "Nadie" }).status, "error");
+});
+
+test("documentoUsoDatos: siempre pide sesión; capitán solo de su grupo", () => {
+  const archivos = { ["y".repeat(33)]: { nombre: "uso.jpg", tipo: "image/jpeg", bytes: "x" } };
+  const { get } = preparar({ archivos, publicadores: publicadores(7) });
+  assert.equal(get("documentoUsoDatos", { token: undefined, nombre: "Persona Numero 1" }).codigo, "sin_sesion");
+  const t = capitanDe("Persona Numero 1");
+  assert.equal(get("documentoUsoDatos", { token: t, nombre: "Persona Numero 6" }).status, "ok");
+  assert.equal(get("documentoUsoDatos", { token: t, nombre: "Persona Numero 2" }).codigo, "otra_persona");
 });

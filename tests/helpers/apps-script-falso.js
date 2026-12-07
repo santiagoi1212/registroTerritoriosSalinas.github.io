@@ -198,6 +198,14 @@ function crearEntorno(planillasPorId, opciones) {
       constructor(...args) { if (args.length) super(...args); else super(ahora()); }
       static now() { return ahora(); }
     },
+    // Solo lectura de archivos: opciones.archivos = { id: { nombre, tipo, bytes } }.
+    DriveApp: {
+      getFileById(id) {
+        const a = (opciones.archivos || {})[id];
+        if (!a) throw new Error("No se encontró el archivo " + id);
+        return { getName: () => a.nombre, getBlob: () => crearBlob(aBuffer(a.bytes), a.tipo) };
+      },
+    },
     Session: { getScriptTimeZone: () => "America/Montevideo" },
     Logger: { log: () => {} },
     console: { log: () => {}, warn: () => {}, error: () => {} },

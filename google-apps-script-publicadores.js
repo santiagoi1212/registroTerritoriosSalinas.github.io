@@ -510,6 +510,17 @@ function doGet(e) {
       const r = obtenerDatosPersonalesDePersona_(e.parameter.nombre);
       return respuesta({ status: r.ok ? "ok" : "error", datos: r.datos, message: r.error });
     }
+    if (e.parameter.action === "documentoUsoDatos") {
+      // El archivo de la Autorización de Uso de Datos, en base64, para
+      // adjuntarlo a la exportación en PDF de la ficha (el navegador no puede
+      // bajarlo directo de Drive por CORS). Siempre con sesión: admin,
+      // capitán de su grupo o la persona misma.
+      const auth = verificarSesion_(e.parameter.token, CUALQUIER_ROL);
+      if (!auth.ok) return respuestaRechazo_(auth);
+      if (!puedeVerDatosDe_(auth, e.parameter.nombre)) return respuestaRechazo_(RECHAZO_OTRA_PERSONA);
+      const r = obtenerDocumentoUsoDatos_(e.parameter.nombre);
+      return respuesta(Object.assign({ status: r.ok ? "ok" : "error", message: r.error }, r.ok ? r : {}));
+    }
     return respuesta({ status: "error", message: "Acción no reconocida" });
   } catch (err) {
     return respuesta({ status: "error", message: err.message });
@@ -1041,6 +1052,29 @@ function actualizarDatosPersonalesAdmin(data) {
 
 // Devuelve las respuestas guardadas de una persona (para mostrarlas/editarlas
 // en el modal de publicadores.html). datos:null si todavía no envió nada.
+// Archivo de la Autorización de Uso de Datos (columna LinkAutorizacion) en
+// base64. Sin link (cargado a mano con "Si" o pendiente) -> sinDocumento.
+// El ID se saca de cualquier forma de link de Drive (/file/d/ID/, ?id=ID).
+function obtenerDocumentoUsoDatos_(nombre) {
+  if (!nombre) return { ok: false, error: "Falta el nombre" };
+  const clave = normalizarNombre_(nombre);
+  const p = obtenerPublicadoresDetalleConCache_().find(x => normalizarNombre_(x.Nombre) === clave);
+  if (!p) return { ok: false, error: 'No se encontró a "' + nombre + '" en la planilla' };
+  const link = String(p.LinkAutorizacion || "").trim();
+  if (!link) return { ok: true, sinDocumento: true };
+  const m = link.match(/\/d\/([-\w]{20,})/) || link.match(/[?&]id=([-\w]{20,})/);
+  if (!m) return { ok: false, error: "El link del Uso de Datos no es de Drive: " + link };
+  const file = DriveApp.getFileById(m[1]);
+  const blob = file.getBlob();
+  return {
+    ok: true,
+    nombreArchivo: file.getName(),
+    mimeType: blob.getContentType(),
+    base64: Utilities.base64Encode(blob.getBytes()),
+    link: link,
+  };
+}
+
 function obtenerDatosPersonalesDePersona_(nombre) {
   if (!nombre) return { ok: false, error: "Falta el nombre" };
   const todos = obtenerTodosLosDatosPersonalesConCache_();

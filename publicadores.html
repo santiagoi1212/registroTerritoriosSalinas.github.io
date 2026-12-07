@@ -12,6 +12,7 @@
 <script src="./informes-predicacion/estado-actividad.js?v=20261205"></script>
 <script src="./informes-predicacion/informes-cache.js?v=20261205"></script>
 <script src="./app-publicadores.js?v=20261205"></script>
+<script src="./exportar-publicador.js?v=20261207"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 
 <style>
@@ -661,17 +662,40 @@ function abrirModalPersona(p){
     <div class="modal-row"><span class="l">Datos Personales</span><span class="v">${window.PublicadoresApp.badge(p.datosPersonales, "", "Sí", "Pendiente")}${p.datosPersonalesFecha ? ` <span class="notas">${p.datosPersonalesFecha}</span>` : ''}${!p.datosPersonales ? ` <a class="badge badge-pend" href="./datos-personales.html?nombre=${encodeURIComponent(p.nombre)}" target="_blank" rel="noopener" style="text-decoration:none;">Completar formulario ↗</a>` : ''}</span></div>
     ${p.notas ? `<div class="modal-row"><span class="l">Notas</span><span class="v">${p.notas}</span></div>` : ''}
     ${p.datosPersonales ? `<div id="datos-personales-detalle" class="dp-detalle"></div>` : ''}
-    ${esAdmin() ? `<div class="modal-row" style="border-top:1px solid var(--border);padding-top:14px;margin-top:4px;">
-      <button type="button" class="btn-eliminar-publicador" id="btn-eliminar-publicador">Eliminar publicador</button>
-    </div>` : ''}
+    <div class="modal-row" style="border-top:1px solid var(--border);padding-top:14px;margin-top:4px;display:flex;gap:10px;flex-wrap:wrap;">
+      <button type="button" class="btn-primary" id="btn-exportar-pdf">📄 Exportar PDF</button>
+      ${esAdmin() ? `<button type="button" class="btn-eliminar-publicador" id="btn-eliminar-publicador">Eliminar publicador</button>` : ''}
+    </div>
   `;
   wireDocSections();
   wireEstadoSection();
   wireUsoDatosOpciones();
   const btnEliminarPub = document.getElementById('btn-eliminar-publicador');
   if (btnEliminarPub) btnEliminarPub.addEventListener('click', eliminarPublicadorActual);
+  document.getElementById('btn-exportar-pdf').addEventListener('click', () => exportarPdfPersona(p));
   if (p.datosPersonales) cargarDatosPersonalesDetalle(p);
   modalPersonaOverlay.classList.add('open');
+}
+
+// PDF con datos principales, historial de predicación, datos personales y
+// la Autorización de Uso de Datos adjunta (exportar-publicador.js).
+async function exportarPdfPersona(p){
+  const btn = document.getElementById('btn-exportar-pdf');
+  if (btn){ btn.disabled = true; btn.textContent = 'Generando PDF…'; }
+  try {
+    const r = await window.ExportarPublicador.exportar(p, {
+      campos: CAMPOS_DATOS_PERSONALES,
+      token: window.PublicadoresApp.tokenApi()
+    });
+    if (r.avisos.length) window.showToast('PDF generado, con avisos: ' + r.avisos.join(' · '), 'error');
+    else window.showToast('PDF generado', 'success');
+  } catch (err){
+    console.error('exportarPdfPersona', err);
+    window.showToast('No se pudo generar el PDF: ' + ((err && err.message) || err), 'error');
+  } finally {
+    const b = document.getElementById('btn-exportar-pdf');
+    if (b){ b.disabled = false; b.textContent = '📄 Exportar PDF'; }
+  }
 }
 
 async function eliminarPublicadorActual(){

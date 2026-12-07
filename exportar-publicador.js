@@ -1,0 +1,395 @@
+// Exportación en PDF de la ficha de un publicador (botón "Exportar PDF" de
+// la ficha en publicadores.html).
+//
+// El PDF tiene, en este orden:
+//   1. Datos principales (grupo, sexo, estado, actividad, DPA, Uso de Datos…)
+//   2. Historial de predicación (todos los meses desde su primer informe;
+//      los meses sin informe figuran como "No informó")
+//   3. Datos personales (el formulario de datos-personales.html)
+//   4. La Autorización de Uso de Datos adjunta: si es PDF se agregan sus
+//      páginas; si es imagen va en una página propia.
+//
+// Las librerías (jsPDF + autotable, y pdf-lib solo si hay que unir un PDF)
+// se bajan recién al exportar, para no cargarle peso a la página.
+(function (global) {
+  'use strict';
+
+  var LIBS = {
+    jspdf: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+    autotable: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js',
+    pdflib: 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'
+  };
+  var MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+  var cargados = {};
+  function cargarScript(url) {
+    if (!cargados[url]) {
+      cargados[url] = new Promise(function (resolve, reject) {
+        var s = document.createElement('script');
+        s.src = url;
+        s.onload = resolve;
+        s.onerror = function () { delete cargados[url]; reject(new Error('No se pudo cargar ' + url)); };
+        document.head.appendChild(s);
+      });
+    }
+    return cargados[url];
+  }
+
+  function normalizar(s) {
+    return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+
+  function mesTexto(pk) { return MESES[pk % 12] + ' ' + Math.floor(pk / 12); }
+
+  function participo(r) {
+    if (!r) return false;
+    if (r.participo === true) return true;
+    if (r.participo === false) return false;
+    return typeof r.horas === 'number' && r.horas > 0;
+  }
+
+  // Filas de ?action=cache de esa persona -> meses del más nuevo al más
+  // viejo, desde su primer informe hasta el último mes con informes de
+  // alguien (así se ven también los meses que no informó).
+  function armarHistorial(nombre, rows) {
+    var clave = normalizar(nombre);
+    var todos = (rows || []).filter(function (r) { return r && r.periodKey != null && !isNaN(Number(r.periodKey)); });
+    var suyos = {};
+    todos.forEach(function (r) {
+      if (normalizar(r.nombre) !== clave) return;
+      var pk = Number(r.periodKey);
+      // Si hubiera dos filas del mismo mes, gana la que dice que participó.
+      if (!suyos[pk] || (!participo(suyos[pk]) && participo(r))) suyos[pk] = r;
+    });
+    var propios = Object.keys(suyos).map(Number);
+    if (!propios.length) return { meses: [], resumen: { informados: 0, participo: 0, horas: 0, cursos: 0 } };
+
+    var desde = Math.min.apply(null, propios);
+    var hasta = Math.max.apply(null, todos.map(function (r) { return Number(r.periodKey); }));
+    var meses = [];
+    var resumen = { informados: 0, participo: 0, horas: 0, cursos: 0 };
+    for (var pk = hasta; pk >= desde; pk--) {
+      var r = suyos[pk] || null;
+      var part = participo(r);
+      if (r) resumen.informados++;
+      if (part) resumen.participo++;
+      if (r && typeof r.horas === 'number') resumen.horas += r.horas;
+      if (r && typeof r.cursos === 'number') resumen.cursos += r.cursos;
+      meses.push({
+        periodKey: pk,
+        mes: mesTexto(pk),
+        informo: !!r,
+        participo: part,
+        situacion: r ? String(r.situacion || '') : '',
+        cursos: r && typeof r.cursos === 'number' ? r.cursos : null,
+        horas: r && typeof r.horas === 'number' ? r.horas : null,
+        credito: r && typeof r.credito === 'number' ? r.credito : null,
+        comentario: r && r.comentario ? String(r.comentario) : ''
+      });
+    }
+    return { meses: meses, resumen: resumen };
+  }
+
+  function textoParticipo(m) {
+    if (!m.informo) return 'No informó';
+    return m.participo ? 'Sí' : 'No';
+  }
+
+  function nombreArchivo(nombre) {
+    var hoy = new Date();
+    var f = hoy.getFullYear() + '-' + String(hoy.getMonth() + 1).padStart(2, '0') + '-' + String(hoy.getDate()).padStart(2, '0');
+    return 'Ficha ' + String(nombre).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ' + f + '.pdf';
+  }
+
+  function base64ABytes(b64) {
+    var bin = atob(b64);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  // Cualquier imagen que el navegador sepa mostrar -> JPEG (lo que jsPDF
+  // embebe seguro), con sus medidas.
+  function imagenAJpeg(base64, mimeType) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () {
+        var c = document.createElement('canvas');
+        c.width = img.naturalWidth; c.height = img.naturalHeight;
+        var ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0);
+        resolve({ dataUrl: c.toDataURL('image/jpeg', 0.9), ancho: c.width, alto: c.height });
+      };
+      img.onerror = function () { reject(new Error('El navegador no pudo abrir la imagen (' + mimeType + ')')); };
+      img.src = 'data:' + mimeType + ';base64,' + base64;
+    });
+  }
+
+  // ---------------------------------------------------------------
+  // Pedidos
+  // ---------------------------------------------------------------
+  async function traerJson(url) {
+    var res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }
+
+  async function traerDatosPersonales(cfg, nombre, token) {
+    var data = await traerJson(cfg.PUBLICADORES_API_URL + '?action=datosPersonales&nombre=' + encodeURIComponent(nombre) +
+      '&token=' + encodeURIComponent(token || '') + '&t=' + Date.now());
+    if (!data || data.status !== 'ok') throw new Error((data && (data.message || data.error)) || 'Error al cargar los datos personales');
+    return data.datos || null;
+  }
+
+  async function traerHistorial(cfg, nombre) {
+    if (!cfg.INFORMES_PREDICACION_API_URL || !global.InformesCache) throw new Error('Falta configurar Informes de predicación');
+    var data = await global.InformesCache.obtener(cfg.INFORMES_PREDICACION_API_URL, {});
+    return armarHistorial(nombre, data && data.rows);
+  }
+
+  async function traerDocumentoUsoDatos(cfg, nombre, token) {
+    var data = await traerJson(cfg.PUBLICADORES_API_URL + '?action=documentoUsoDatos&nombre=' + encodeURIComponent(nombre) +
+      '&token=' + encodeURIComponent(token || '') + '&t=' + Date.now());
+    if (!data || data.status !== 'ok') {
+      var msg = (data && (data.message || data.error)) || 'Error al traer el documento';
+      if (/no reconocida/i.test(msg)) msg = 'falta publicar la versión nueva del Apps Script de Publicadores';
+      throw new Error(msg);
+    }
+    return data;
+  }
+
+  // ---------------------------------------------------------------
+  // Armado del PDF
+  // ---------------------------------------------------------------
+  var COLOR = [30, 64, 175];
+  var MARGEN = 14;
+
+  function titulo(doc, texto, y) {
+    if (y > 260) { doc.addPage(); y = 20; }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(COLOR[0], COLOR[1], COLOR[2]);
+    doc.text(texto, MARGEN, y);
+    doc.setDrawColor(COLOR[0], COLOR[1], COLOR[2]); doc.setLineWidth(0.4);
+    doc.line(MARGEN, y + 1.8, doc.internal.pageSize.getWidth() - MARGEN, y + 1.8);
+    doc.setTextColor(0, 0, 0); doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    return y + 6;
+  }
+
+  function aviso(doc, texto, y) {
+    doc.setFont('helvetica', 'italic'); doc.setFontSize(9.5); doc.setTextColor(100, 100, 100);
+    var lineas = doc.splitTextToSize(texto, doc.internal.pageSize.getWidth() - 2 * MARGEN);
+    doc.text(lineas, MARGEN, y + 4);
+    doc.setTextColor(0, 0, 0); doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    return y + 4 + lineas.length * 4.5 + 4;
+  }
+
+  function tablaClaveValor(doc, filas, y) {
+    doc.autoTable({
+      startY: y,
+      body: filas,
+      theme: 'grid',
+      margin: { left: MARGEN, right: MARGEN },
+      styles: { fontSize: 9.5, cellPadding: 1.8, overflow: 'linebreak' },
+      columnStyles: { 0: { fontStyle: 'bold', cellWidth: 58, fillColor: [241, 245, 249] } }
+    });
+    return doc.lastAutoTable.finalY + 8;
+  }
+
+  function seccionPrincipales(doc, p, y) {
+    y = titulo(doc, 'Datos principales', y);
+    var A = global.PublicadoresApp || {};
+    var usoDatos = p.usoDatos ? 'Sí' : (p.usoDatosNo ? 'No autoriza' : 'Pendiente');
+    var dpa = p.dpa ? 'Sí' + (p.fechaVenceDPA && A.formatFecha ? ' (vence ' + A.formatFecha(p.fechaVenceDPA) + ')' : '') : 'Pendiente';
+    if (p.alertaDPA && p.alertaDPA.mensaje) dpa += ' — ' + p.alertaDPA.mensaje;
+    var actividad = !p.actividad || p.actividad.code === 'sin-info'
+      ? 'Falta información (menos de 6 meses de informes)'
+      : p.actividad.label;
+    var filas = [
+      ['Nombre', p.nombre || ''],
+      ['Grupo', p.grupo || '—'],
+      ['Sexo', p.sexo || '—'],
+      ['Estado', (p.estado && p.estado.length) ? p.estado.join(' / ') : '—'],
+      ['Actividad en la predicación', actividad],
+      ['Última situación informada', p.situacionInforme || '—'],
+      ['DPA', dpa],
+      ['Autorización de Uso de Datos', usoDatos],
+      ['Datos personales', p.datosPersonales ? 'Sí' + (p.datosPersonalesFecha ? ' (' + p.datosPersonalesFecha + ')' : '') : 'Pendiente']
+    ];
+    if (p.notas) filas.push(['Notas', p.notas]);
+    return tablaClaveValor(doc, filas, y);
+  }
+
+  function seccionHistorial(doc, hist, error, y) {
+    y = titulo(doc, 'Historial de predicación', y);
+    if (error) return aviso(doc, 'No se pudo cargar el historial: ' + error, y);
+    if (!hist.meses.length) return aviso(doc, 'No hay informes de predicación registrados con este nombre.', y);
+
+    var r = hist.resumen;
+    doc.setFontSize(9.5);
+    doc.text('Meses: ' + hist.meses.length + '  ·  Informados: ' + r.informados + '  ·  Participó: ' + r.participo +
+      '  ·  Horas en total: ' + r.horas + '  ·  Cursos en total: ' + r.cursos, MARGEN, y + 2);
+
+    var hayCredito = hist.meses.some(function (m) { return m.credito != null; });
+    var cab = ['Mes', 'Participó', 'Situación', 'Cursos', 'Horas'];
+    if (hayCredito) cab.push('Crédito', 'Comentario');
+    doc.autoTable({
+      startY: y + 5,
+      head: [cab],
+      body: hist.meses.map(function (m) {
+        var fila = [m.mes, textoParticipo(m), m.situacion, m.cursos == null ? '' : m.cursos, m.horas == null ? '' : m.horas];
+        if (hayCredito) fila.push(m.credito == null ? '' : m.credito, m.credito == null ? '' : m.comentario);
+        return fila;
+      }),
+      theme: 'striped',
+      margin: { left: MARGEN, right: MARGEN },
+      headStyles: { fillColor: COLOR },
+      styles: { fontSize: 8.5, cellPadding: 1.4, overflow: 'linebreak' },
+      didParseCell: function (d) {
+        if (d.section === 'body' && d.column.index === 1) {
+          if (d.cell.raw === 'No informó') d.cell.styles.textColor = [185, 28, 28];
+          else if (d.cell.raw === 'No') d.cell.styles.textColor = [180, 83, 9];
+        }
+      }
+    });
+    return doc.lastAutoTable.finalY + 8;
+  }
+
+  function seccionDatosPersonales(doc, datos, campos, error, y) {
+    y = titulo(doc, 'Datos personales', y);
+    if (error) return aviso(doc, 'No se pudieron cargar los datos personales: ' + error, y);
+    if (!datos) return aviso(doc, 'Todavía no completó el formulario de datos personales.', y);
+    var filas = campos.map(function (f) {
+      var v = datos[f.campo];
+      if (f.tipo === 'radio') v = v === 'Si' ? 'Sí' : (v || '');
+      return [f.label, v ? String(v) : '—'];
+    });
+    return tablaClaveValor(doc, filas, y);
+  }
+
+  function pieDePagina(doc, nombre, paginasExtra) {
+    var propias = doc.getNumberOfPages();
+    var n = propias + (paginasExtra || 0);
+    var ancho = doc.internal.pageSize.getWidth();
+    var alto = doc.internal.pageSize.getHeight();
+    for (var i = 1; i <= propias; i++) {
+      doc.setPage(i);
+      doc.setFontSize(8); doc.setTextColor(120, 120, 120);
+      doc.text('Congregación Salinas · ' + nombre + ' · Documento con datos personales: uso confidencial', MARGEN, alto - 8);
+      doc.text('Página ' + i + ' de ' + n, ancho - MARGEN, alto - 8, { align: 'right' });
+    }
+    doc.setTextColor(0, 0, 0);
+  }
+
+  // Página del Uso de Datos cuando el documento es una imagen.
+  function paginaImagenUsoDatos(doc, img) {
+    doc.addPage();
+    var y = titulo(doc, 'Autorización de Uso de Datos', 20);
+    var anchoMax = doc.internal.pageSize.getWidth() - 2 * MARGEN;
+    var altoMax = doc.internal.pageSize.getHeight() - y - 16;
+    var escala = Math.min(anchoMax / img.ancho, altoMax / img.alto);
+    doc.addImage(img.dataUrl, 'JPEG', MARGEN, y + 2, img.ancho * escala, img.alto * escala);
+  }
+
+  async function descargar(bytes, nombre) {
+    var blob = new Blob([bytes], { type: 'application/pdf' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = nombre;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  }
+
+  // opciones: { campos (los de datos personales), token }
+  async function exportar(p, opciones) {
+    opciones = opciones || {};
+    var cfg = global.APP_CONFIG || {};
+    if (!cfg.PUBLICADORES_API_URL) throw new Error('Falta configurar PUBLICADORES_API_URL en app-config.js');
+
+    var conDocumento = !!(p.usoDatos && p.linkAutorizacion);
+    var resultados = await Promise.allSettled([
+      cargarScript(LIBS.jspdf).then(function () { return cargarScript(LIBS.autotable); }),
+      traerHistorial(cfg, p.nombre),
+      traerDatosPersonales(cfg, p.nombre, opciones.token),
+      conDocumento ? traerDocumentoUsoDatos(cfg, p.nombre, opciones.token) : Promise.resolve(null)
+    ]);
+    if (resultados[0].status === 'rejected') throw resultados[0].reason;
+    var err = function (r) { return r.status === 'rejected' ? String((r.reason && r.reason.message) || r.reason) : null; };
+    var hist = resultados[1].value, errHist = err(resultados[1]);
+    var datos = resultados[2].value, errDatos = err(resultados[2]);
+    var docUso = resultados[3].value, errDoc = err(resultados[3]);
+    var avisos = [];
+
+    var doc = new global.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+    doc.setProperties({ title: 'Ficha de ' + p.nombre, subject: 'Exportación de datos del publicador', creator: 'Portal Salinas' });
+
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(18);
+    doc.text(p.nombre || 'Publicador', MARGEN, 20);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(90, 90, 90);
+    var A = global.PublicadoresApp || {};
+    doc.text('Ficha del publicador · Congregación Salinas · Exportado el ' + (A.formatFecha ? A.formatFecha(new Date()) : new Date().toLocaleDateString('es')), MARGEN, 26);
+    doc.setTextColor(0, 0, 0);
+
+    var y = seccionPrincipales(doc, p, 34);
+    y = seccionHistorial(doc, hist, errHist, y);
+    y = seccionDatosPersonales(doc, datos, opciones.campos || [], errDatos, y);
+
+    // Uso de Datos: la sección dice qué se adjunta; el documento va al final.
+    var esPdf = false, imagen = null;
+    y = titulo(doc, 'Autorización de Uso de Datos', y);
+    if (!conDocumento) {
+      y = aviso(doc, p.usoDatos ? 'Figura como autorizado, pero no hay documento subido.'
+        : (p.usoDatosNo ? 'No autoriza el uso de datos.' : 'Pendiente: no hay documento subido.'), y);
+    } else if (errDoc || !docUso || docUso.sinDocumento) {
+      var motivo = errDoc || 'no se encontró el archivo';
+      y = aviso(doc, 'No se pudo adjuntar el documento (' + motivo + '). Link: ' + p.linkAutorizacion, y);
+      avisos.push('No se adjuntó el Uso de Datos: ' + motivo);
+    } else if (/pdf/i.test(docUso.mimeType)) {
+      esPdf = true;
+      y = aviso(doc, 'Se adjunta en las páginas siguientes (' + docUso.nombreArchivo + ').', y);
+    } else if (/^image\//i.test(docUso.mimeType)) {
+      try {
+        imagen = await imagenAJpeg(docUso.base64, docUso.mimeType);
+        y = aviso(doc, 'Se adjunta en la página siguiente (' + docUso.nombreArchivo + ').', y);
+      } catch (e) {
+        y = aviso(doc, 'No se pudo adjuntar la imagen (' + e.message + '). Link: ' + p.linkAutorizacion, y);
+        avisos.push('No se adjuntó el Uso de Datos: ' + e.message);
+      }
+    } else {
+      y = aviso(doc, 'El documento es de un tipo que no se puede adjuntar (' + docUso.mimeType + '). Link: ' + p.linkAutorizacion, y);
+      avisos.push('No se adjuntó el Uso de Datos: tipo ' + docUso.mimeType);
+    }
+    if (imagen) paginaImagenUsoDatos(doc, imagen);
+
+    // El PDF adjunto se abre antes del pie, para que "Página X de N" cuente
+    // también sus páginas.
+    var adjunto = null;
+    if (esPdf) {
+      try {
+        await cargarScript(LIBS.pdflib);
+        adjunto = await global.PDFLib.PDFDocument.load(base64ABytes(docUso.base64), { ignoreEncryption: true });
+      } catch (e) {
+        avisos.push('No se pudo abrir el PDF del Uso de Datos: ' + e.message);
+      }
+    }
+    pieDePagina(doc, p.nombre, adjunto ? adjunto.getPageCount() : 0);
+
+    var bytes = doc.output('arraybuffer');
+    if (adjunto) {
+      try {
+        var salida = await global.PDFLib.PDFDocument.load(bytes);
+        var paginas = await salida.copyPages(adjunto, adjunto.getPageIndices());
+        paginas.forEach(function (pg) { salida.addPage(pg); });
+        bytes = await salida.save();
+      } catch (e) {
+        avisos.push('No se pudo unir el PDF del Uso de Datos: ' + e.message);
+      }
+    }
+
+    await descargar(bytes, nombreArchivo(p.nombre));
+    if (errHist) avisos.push('Historial: ' + errHist);
+    if (errDatos) avisos.push('Datos personales: ' + errDatos);
+    return { avisos: avisos };
+  }
+
+  global.ExportarPublicador = { exportar: exportar, armarHistorial: armarHistorial, nombreArchivo: nombreArchivo };
+})(typeof window !== 'undefined' ? window : globalThis);
