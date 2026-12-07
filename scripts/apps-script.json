@@ -4,31 +4,31 @@
     "archivo": "google-apps-script-auth.js",
     "urlEnAppConfig": "AUTH_API_URL",
     "archivoRemoto": "server",
-    "scriptId": ""
+    "scriptId": "1vLeya6owpPHnnxvq_o-NMZ3qSjufE5RinZREF9YGOUQU-F_dSjGF56Cj"
   },
   "publicadores": {
     "archivo": "google-apps-script-publicadores.js",
     "urlEnAppConfig": "PUBLICADORES_API_URL",
-    "archivoRemoto": "",
-    "scriptId": ""
+    "archivoRemoto": "Código",
+    "scriptId": "1Q1pO4BEF8iwyd2JNvDYMfgF7v-2p_DZBDlamPnssCcwEp2uRkgquJVTN"
   },
   "informes": {
     "archivo": "informes-predicacion/apps-script/Code.gs",
     "urlEnAppConfig": "INFORMES_PREDICACION_API_URL",
-    "archivoRemoto": "",
-    "scriptId": ""
+    "archivoRemoto": "Código",
+    "scriptId": "1oid68r1pVLxaqFqNPBLEmLYyqD2pYLnTdQiSzOHAAusDACxoyDr0OaZ2"
   },
   "territorios": {
     "archivo": "google-apps-script-territorios.js",
     "urlEnAppConfig": "WEBHOOK_URL",
-    "archivoRemoto": "",
-    "scriptId": ""
+    "archivoRemoto": "Código",
+    "scriptId": "1siYXCPgkZbCLc9jXQW5s-IBIwfYGPJLf8EJ_sypnsAmQXuIKOTkO9DaE"
   },
   "votaciones": {
     "archivo": "votacion-atalaya/apps-script/Code.gs",
     "urlEnAppConfig": "VOTACION_ATALAYA_API_URL",
-    "archivoRemoto": "",
-    "scriptId": ""
+    "archivoRemoto": "Código",
+    "scriptId": "1dTZHoOV6UyocrMcsFb3alvWQu7ChwwXsCQVkKlL0Wa_imEFcHWjdq4wI"
   },
   "traslado": {
     "archivo": "google-apps-script-traslado.js",

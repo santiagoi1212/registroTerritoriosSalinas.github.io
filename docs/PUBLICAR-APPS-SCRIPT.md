@@ -32,6 +32,10 @@ Google, que se descarga sola con `npx` la primera vez.
    npx -y @google/clasp@2.4.2 login
    ```
 
+   En PowerShell de Windows, si dice que `npx.ps1` "no está firmado
+   digitalmente", usar `npx.cmd` en vez de `npx` (mismo comando). No hace
+   falta cambiar la política de ejecución.
+
    Las credenciales quedan en tu usuario (`~/.clasprc.json`), no en el
    repositorio.
 3. **Cargar el ID de cada proyecto** en `scripts/apps-script.json`, campo

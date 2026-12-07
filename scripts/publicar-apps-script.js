@@ -48,14 +48,57 @@ function elegirArchivoRemoto(archivos, archivoRemoto) {
   return { error: `El proyecto tiene ${codigo.length} archivos de código (${codigo.join(", ")}): poné cuál reemplazar en "archivoRemoto" de scripts/apps-script.json` };
 }
 
+// En Windows npx es un .cmd y Node solo lo corre a través de la consola
+// (shell), que NO escapa los argumentos: se arma la línea a mano, cada
+// argumento entre comillas y sin caracteres que la consola interprete.
+function lineaDeComando(args) {
+  return ["npx", "-y", CLASP, ...args].map(a => {
+    const s = String(a);
+    if (!/^[\w@.\/:=-]+$/.test(s) && /["%^&|<>!\r\n]/.test(s)) throw new Error("Argumento no permitido: " + s);
+    return /^[\w@.\/:=-]+$/.test(s) ? s : '"' + s + '"';
+  }).join(" ");
+}
+
+function correrClasp(args, opciones) {
+  return process.platform === "win32"
+    ? spawnSync(lineaDeComando(args), Object.assign({ shell: true }, opciones))
+    : spawnSync("npx", ["-y", CLASP, ...args], opciones);
+}
+
 function clasp(args, cwd) {
-  const r = spawnSync("npx", ["-y", CLASP, ...args], { cwd, stdio: "inherit", shell: process.platform === "win32" });
+  const r = correrClasp(args, { cwd, stdio: "inherit" });
   if (r.status !== 0) throw new Error("Falló: clasp " + args.join(" "));
+}
+
+// Implementaciones con versión fija (no @HEAD, que solo usa el dueño) que no
+// son la del sitio, a partir de la salida de `clasp deployments`.
+function implementacionesViejas(salida, deploymentId) {
+  return String(salida).split(/\r?\n/)
+    .map(l => l.match(/^- (AKfyc[\w-]+) @(\d+)(.*)$/))
+    .filter(m => m && m[1] !== deploymentId)
+    .map(m => `${m[1]} @${m[2]}${m[3]}`.trim());
+}
+
+// Cada implementación vieja sigue corriendo el código de SU versión: si esa
+// versión no pedía sesión, su URL sigue abierta aunque la del sitio esté
+// cerrada (pasó con Auth e Informes en diciembre de 2026).
+function avisarImplementacionesViejas(dir, deploymentId) {
+  const r = correrClasp(["deployments"], { cwd: dir, encoding: "utf8" });
+  const viejas = implementacionesViejas(r.stdout, deploymentId);
+  if (!viejas.length) return;
+  console.log("\n⚠ Este proyecto tiene otras implementaciones activas, con código viejo:\n  " + viejas.join("\n  ") +
+    "\n  Si nadie las usa, archivarlas (Implementar > Gestionar implementaciones > Archivar).");
 }
 
 function versionDelRepo() {
   const r = spawnSync("git", ["log", "-1", "--format=%h %s"], { cwd: RAIZ, encoding: "utf8" });
-  return (r.stdout || "").trim().slice(0, 90) || "desde el repositorio";
+  return descripcionSegura(r.stdout) || "desde el repositorio";
+}
+
+// Descripción de la versión: el último commit, solo con caracteres comunes
+// (los demás podrían ser interpretados por la consola de Windows).
+function descripcionSegura(texto) {
+  return String(texto || "").replace(/[^\wáéíóúüñÁÉÍÓÚÜÑ .,:;()?¿\/+-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 90);
 }
 
 function publicar(nombre, opciones) {
@@ -87,12 +130,13 @@ function publicar(nombre, opciones) {
     console.log("3/3 Creando versión nueva en la implementación del sitio...");
     clasp(["deploy", "-i", deploymentId, "-d", versionDelRepo()], dir);
     console.log(`\nListo: "${nombre}" publicado. La URL no cambia.`);
+    avisarImplementacionesViejas(dir, deploymentId);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 
-module.exports = { idImplementacion, elegirArchivoRemoto, leerProyectos };
+module.exports = { idImplementacion, elegirArchivoRemoto, leerProyectos, implementacionesViejas, lineaDeComando, descripcionSegura };
 
 if (require.main === module) {
   const nombre = process.argv[2];
