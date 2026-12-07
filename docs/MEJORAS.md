@@ -32,6 +32,8 @@ Ordenadas por prioridad. La columna **Estado** dice cuáles ya están hechas
 | X1 | Nombres sin escapar en Departamentos | `app.js` (gestionDepartamentos.html) metía nombres y celulares en HTML sin escapar: un nombre con `<img onerror>` se ejecutaba | ✅ Hecha (07/12/2026) |
 | X2 | Librerías de CDN sin verificar | Leaflet y Chart.js se cargaban sin `integrity`, y `territoriosSalinas.html` usaba siempre la última versión de Leaflet | ✅ Hecha (07/12/2026): fijadas en Leaflet 1.9.4 y Chart.js 4.4.1 con `integrity` |
 | X3 | `npm test` no andaba con Node 22 o más nuevo | `node --test tests/` ya no acepta carpetas | ✅ Hecha (07/12/2026): `node --test tests/*.test.js` |
+| P1 | Datos del mapa pesados | `poligonos_salinas.js` (232 KB) y `grupos_salinas.js` (172 KB, coordenadas con 15 decimales) estaban formateados con un número por línea | ✅ Hecha (07/12/2026): un polígono por línea y 6 decimales (~10 cm, diferencia máx. 5 cm). 404 KB → 148 KB; descargado con gzip 57 KB → 34 KB |
+| P2 | `?action=cache` con menos meses | La respuesta trae todo el historial | ❌ Descartada (07/12/2026): Informes de predicación y la ficha en PDF muestran todos los años de servicio; harían falta dos cachés y la consulta ya se comparte entre pantallas |
 
 ## Qué hay que hacer para que las mejoras hechas funcionen
 
@@ -205,7 +207,7 @@ usada: Publicadores, Estadísticas, Inactivos, Por grupo e Informes.
 
 Con eso, el segundo pedido de los 10 minutos responde sin abrir la planilla.
 
-**A largo plazo:** las pantallas solo necesitan los últimos 6 a 12 meses para
+**A largo plazo** (descartado, ver P2): las pantallas solo necesitan los últimos 6 a 12 meses para
 el estado de actividad. Un `?action=cache&meses=12` que mande menos datos
 achica todo: red, caché y tiempo.
 
