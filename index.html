@@ -555,7 +555,7 @@ const ACCESOS = [
     group: 'Administración', icon: '🗂️', title: 'Publicadores',
     desc: 'Estado de DPA, Autorización de Uso de Datos y Formulario de Datos Personales.',
     href: './publicadores.html',
-    roles: ['admin','capitan']
+    roles: ['admin','capitan','territorios'] // territorios: solo su grupo (y Publicadores, sin editar)
   },
   {
     group: 'Administración', icon: '🔀', title: 'Organizar grupos',
@@ -572,7 +572,7 @@ const ACCESOS = [
   },
   {
     group: 'Administración', icon: '🕓', title: 'Registro de cambios',
-    desc: 'Quién cambió qué y cuándo en Publicadores: grupos, estados, altas, bajas y documentos.',
+    desc: 'Quién cambió qué y cuándo: Publicadores (grupos, estados, altas, bajas) y el mapa (manzanas y personales).',
     href: './publicadores.html?vista=cambios',
     roles: ['admin']
   },
@@ -598,13 +598,13 @@ const ACCESOS = [
     group: 'Predicación', icon: '⛔', title: 'Inactivos e irregulares',
     desc: 'Inactivos (6 meses sin participar, ya no cuentan como publicadores) y los irregulares que podrían quedar inactivos.',
     href: './informes-predicacion/inactivos.html',
-    roles: ['admin','capitan']
+    roles: ['admin','capitan','territorios'] // territorios: solo su grupo (y Publicadores, sin editar)
   },
   {
     group: 'Predicación', icon: '📱', title: 'Informes faltantes',
     desc: 'Quién no envió el informe del mes, con un botón para recordárselo por WhatsApp.',
     href: './informes-predicacion/faltantes.html',
-    roles: ['admin','capitan']
+    roles: ['admin','capitan','territorios'] // territorios: solo su grupo (y Publicadores, sin editar)
   },
   {
     group: 'Predicación', icon: '📋', title: 'Informe de predicación',
@@ -636,8 +636,8 @@ function initialsFrom(name){
 
 // Roles limitados: SOLO ven estas secciones (el resto ni aparece en el
 // menú); si es una sola, se abre directo al iniciar sesión. Hoy no hay
-// ninguno: "territorios" ve lo mismo que un publicador (su grupo en Informes
-// por grupo, sus datos personales, el informe) y el mapa completo.
+// ninguno: "territorios" ve lo mismo que un publicador, el mapa completo y,
+// de su grupo, Publicadores (sin editar), Inactivos e Informes faltantes.
 // Ejemplo: soloMapa: ['./mapa.html'].
 const ACCESOS_POR_ROL = {};
 

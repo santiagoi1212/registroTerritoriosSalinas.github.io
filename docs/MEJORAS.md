@@ -40,6 +40,9 @@ Ordenadas por prioridad. La columna **Estado** dice cuáles ya están hechas
 | F2 | Aviso de informes faltantes | El capitán no tenía a mano quién faltaba ni cómo avisarle | ✅ Hecha (07/12/2026): `informes-predicacion/faltantes.html`, con botón de WhatsApp y mensaje armado. Los celulares salen de `?action=telefonos`: **publicar Publicadores** |
 | F3 | Instalable como app | Entrar al portal desde el celular | ✅ Hecha (07/12/2026): `manifest.webmanifest` e íconos en `iconos/`. Sin service worker (siempre usa la versión publicada) |
 | F4 | Registro de cambios | No se sabía quién cambió qué | ✅ Hecha (07/12/2026): pestaña "Cambios" de la planilla de Publicadores y vista `publicadores.html?vista=cambios` (admin). **Publicar Publicadores**; anota desde ese momento |
+| F5 | Registro de cambios del mapa | No se sabía quién registró o borró una manzana ni quién cambió un personal | ✅ Hecha (07/12/2026): pestaña "Cambios" de la planilla de Territorios (`?read=cambios`, solo admin según el token); la vista de cambios junta los dos. **Publicar Territorios** |
+| F6 | Formulario de informes sin conexión | Sin señal el informe se perdía | ✅ Hecha (07/12/2026): se guarda en el celular y se manda solo al volver la señal; `informes/sw.js` deja abrir la página sin conexión (siempre usa la red si hay) |
+| O5 | Test de sintaxis de todos los JS | Un error en un archivo que ningún test carga dejaba la pantalla rota | ✅ Hecha (07/12/2026): `tests/sintaxis.test.js` |
 
 ## Qué hay que hacer para que las mejoras hechas funcionen
 

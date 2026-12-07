@@ -224,7 +224,7 @@
     var logged = !!(window.AuthApp && AuthApp.isLogged && AuthApp.isLogged());
     var role = String((window.AuthApp && AuthApp.getRole && AuthApp.getRole()) || '').toLowerCase();
     document.getElementById('locked').style.display = logged ? 'none' : 'block';
-    var ok = logged && ['admin', 'capitan'].indexOf(role) !== -1;
+    var ok = logged && ['admin', 'capitan', 'territorios'].indexOf(role) !== -1;
     document.getElementById('forbidden').style.display = (logged && !ok) ? 'block' : 'none';
     document.getElementById('contenido').style.display = ok ? 'block' : 'none';
     return ok;

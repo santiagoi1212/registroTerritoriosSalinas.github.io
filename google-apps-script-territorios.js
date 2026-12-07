@@ -533,6 +533,61 @@ function rechazoSesion_(sesion) {
   return { ok: false, codigo: sesion.codigo, error: sesion.error };
 }
 
+/* ======================= Registro de cambios ======================= */
+// Cada escritura del mapa queda anotada en la hoja "Cambios" (se crea sola):
+// quién, cuándo, qué y sobre qué manzana o territorio. La muestra
+// publicadores.html?vista=cambios junto con la de Publicadores (solo admin,
+// ?read=cambios&token=). Si anotar falla, la operación igual se hace.
+const SHEET_CAMBIOS = 'Cambios';
+const ENCABEZADO_CAMBIOS = ['Fecha', 'Usuario', 'Rol', 'Acción', 'Manzana / territorio', 'Detalle'];
+const CAMBIOS_A_DEVOLVER = 300;
+
+function hojaCambios_() {
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  let sh = ss.getSheetByName(SHEET_CAMBIOS);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET_CAMBIOS);
+    sh.appendRow(ENCABEZADO_CAMBIOS);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function registrarCambio_(sesion, accion, objeto, detalle) {
+  try {
+    hojaCambios_().appendRow([
+      new Date(),
+      (sesion && sesion.usuario) || '(sin sesión)',
+      (sesion && sesion.rol) || '',
+      accion,
+      String(objeto || ''),
+      String(detalle || '')
+    ]);
+  } catch (err) { /* el registro de cambios nunca frena la operación */ }
+}
+
+function listaCorta_(ids) {
+  return ids.length <= 12 ? ids.join(', ') : ids.slice(0, 12).join(', ') + ' y ' + (ids.length - 12) + ' más';
+}
+
+function detalleRegistro_(d) {
+  return [d.finalizado ? 'Finalizado: ' + d.finalizado : '', d.turno || '', d.fecha || '', d.capitan ? 'Capitán: ' + d.capitan : '']
+    .filter(Boolean).join(' · ');
+}
+
+function leerCambios_(limite) {
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  const sh = ss.getSheetByName(SHEET_CAMBIOS);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const n = Math.min(limite || CAMBIOS_A_DEVOLVER, sh.getLastRow() - 1);
+  const desde = sh.getLastRow() - n + 1;
+  return sh.getRange(desde, 1, n, ENCABEZADO_CAMBIOS.length).getValues().reverse().map(f => ({
+    fecha: (f[0] instanceof Date && !isNaN(f[0])) ? f[0].toISOString() : String(f[0] || ''),
+    usuario: String(f[1] || ''), rol: String(f[2] || ''), accion: String(f[3] || ''),
+    persona: String(f[4] || ''), detalle: String(f[5] || '')
+  }));
+}
+
 function doPost(e) {
   try {
     const p = (e && e.parameter) || {};
@@ -563,6 +618,8 @@ function doPost(e) {
       const reg = ss.getSheetByName(SHEET_REGISTRO);
       reg.deleteRow(hit.row);
       invalidarStats_();
+      registrarCambio_(sesion, 'borrarRegistro', id,
+        'Borró el registro del ' + (before && before.fecha || '?') + (before && before.capitan ? ' (' + before.capitan + ')' : ''));
 
       return jsonOut_({ ok: true, deleted: true, id, record: before });
     }
@@ -574,6 +631,7 @@ function doPost(e) {
       if (ids.length > 300) throw new Error('Demasiadas manzanas');
       const d = parsePayload_({ parameter: { payload: JSON.stringify(Object.assign({}, obj, { id: ids[0] })) } });
       writeVariosToRegistro_(d, ids);
+      registrarCambio_(sesion, 'registrarVarios', listaCorta_(ids), ids.length + ' manzanas · ' + detalleRegistro_(d));
       return jsonOut_({ ok: true, registrados: ids.length });
     }
 
@@ -583,6 +641,11 @@ function doPost(e) {
       const persona = op === 'personal_asignar' ? String(obj.persona || '').trim() : '';
       if (op === 'personal_asignar' && !persona) throw new Error('Falta la persona');
       const personales = setPersonal_(obj.territorio, persona, sesion.usuario, obj.manzanas, obj.todas);
+      const mz = (Array.isArray(obj.manzanas) ? obj.manzanas : []).map(canonId_).filter(Boolean);
+      registrarCambio_(sesion, op === 'personal_asignar' ? 'asignarPersonal' : 'quitarPersonal',
+        'Territorio ' + String(obj.territorio || '').trim(),
+        (persona ? 'Asignado a ' + persona : 'Vuelve a ser de la congregación') +
+        (mz.length ? ' · manzanas: ' + listaCorta_(mz) : ' · territorio entero'));
       return jsonOut_({ ok: true, personales });
     }
 
@@ -595,6 +658,7 @@ function doPost(e) {
 
     // 1) guardar
     writeToRegistroColB_(d);
+    registrarCambio_(sesion, 'registrar', d.id, detalleRegistro_(d));
 
     // 2) devolver conteo ya con el +1 aplicado
     const cantidad = countIdInRegistroColB_(d.id);
@@ -643,12 +707,21 @@ function doGet(e) {
       const d = parsePayload_(e);
       if (!d.id) throw new Error('Falta la manzana (id)');
       writeToRegistroColB_(d);
+      registrarCambio_(sesion, 'registrar', d.id, detalleRegistro_(d));
       const cantidad = countIdInRegistroColB_(d.id);
 
       // El mapa usa este camino como último intento por JSONP (callback):
       // antes respondía JSON plano y el navegador no lo podía leer.
       const out = { ok: true, id: d.id, cantidad };
       return p.callback ? jsonpOut_(p.callback, out) : jsonOut_(out);
+    }
+
+    // ✅ Registro de cambios (solo admin, según el token)
+    if (p.read === 'cambios') {
+      const sesion = verificarSesion_(p.token);
+      if (!sesion.ok) return jsonOut_(rechazoSesion_(sesion));
+      if (sesion.rol !== 'admin') return jsonOut_({ ok: false, codigo: 'sin_permiso', error: 'Solo el admin ve el registro de cambios.' });
+      return jsonOut_({ ok: true, cambios: leerCambios_(Number(p.limite) || CAMBIOS_A_DEVOLVER) });
     }
 
     // ✅ registros (historial completo, para el formulario S-13)

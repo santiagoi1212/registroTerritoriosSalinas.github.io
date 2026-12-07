@@ -202,6 +202,11 @@ const CUALQUIER_ROL = null; // cualquier usuario logueado, salvo los de ROLES_SI
 // un publicador (su grupo, sus datos personales).
 const ROLES_SIN_PUBLICADORES = [];
 
+// Roles que VEN a la gente de su grupo como un capitán (ficha, Uso de Datos,
+// celulares para los informes faltantes) pero no editan nada: las
+// ediciones siguen siendo ROLES_EDICION.
+const ROLES_VEN_SU_GRUPO = ["capitan", "territorios"];
+
 // Rol mínimo por acción de doPost (JSON). Una acción que no está acá se
 // rechaza (rol "admin" por las dudas) antes de llegar al switch.
 const ROLES_POR_ACCION = {
@@ -320,7 +325,7 @@ function puedeVerDatosDe_(auth, nombre) {
   if (auth.rol === "admin") return true;
   const propio = claveNombreSinOrden_(auth.nombre);
   if (propio && propio === claveNombreSinOrden_(nombre)) return true;
-  return auth.rol === "capitan" && esDeSuGrupo_(auth, nombre);
+  return ROLES_VEN_SU_GRUPO.indexOf(auth.rol) !== -1 && esDeSuGrupo_(auth, nombre);
 }
 
 // Acciones de edición sobre UNA persona (data.nombre): un capitán solo las
@@ -614,9 +619,9 @@ function doGet(e) {
       return respuesta(Object.assign({ status: r.ok ? "ok" : "error", message: r.error }, r.ok ? r : {}));
     }
     if (e.parameter.action === "telefonos") {
-      // Aviso de informes faltantes: celulares de la gente que el capitán
-      // (su grupo) o el admin (todos) pueden ver. Los publicadores, no.
-      const auth = verificarSesion_(e.parameter.token, ["admin", "capitan"]);
+      // Aviso de informes faltantes: celulares de la gente que el capitán o
+      // territorios (su grupo) o el admin (todos) pueden ver. Los publicadores, no.
+      const auth = verificarSesion_(e.parameter.token, ["admin"].concat(ROLES_VEN_SU_GRUPO));
       if (!auth.ok) return respuestaRechazo_(auth);
       return respuesta({ status: "ok", telefonos: telefonosVisibles_(auth) });
     }

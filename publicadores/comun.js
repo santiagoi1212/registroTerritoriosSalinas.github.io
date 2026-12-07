@@ -22,7 +22,7 @@ function conToken(payload){
 
 // El login se hace desde el portal (index.html); esta página solo lee la
 // sesión compartida (cookie) para decidir qué mostrar, y permite cerrarla.
-const ROLES_PERMITIDOS = ['admin', 'capitan'];
+const ROLES_PERMITIDOS = ['admin', 'capitan', 'territorios'];
 
 // Solo el admin ve y edita todos los grupos. El capitán recibe del servidor
 // solo su grupo (el que le corresponde por su nombre en la lista) y puede
@@ -31,6 +31,14 @@ const ROLES_PERMITIDOS = ['admin', 'capitan'];
 function esAdmin(){
   return String((window.AuthApp && AuthApp.getRole && AuthApp.getRole()) || '').trim().toLowerCase() === 'admin';
 }
+// "territorios" ve a la gente de su grupo (Ver estado y la ficha, con su
+// PDF) pero no cambia nada: sin botones de edición. El servidor tampoco se
+// lo permite.
+function soloLectura(){
+  return String((window.AuthApp && AuthApp.getRole && AuthApp.getRole()) || '').trim().toLowerCase() === 'territorios';
+}
+// Vistas a las que entra "territorios" (la de por defecto es "Ver estado").
+const VISTAS_SOLO_LECTURA = [null, 'estado'];
 let personasCache = [];
 const gruposColapsadosOrganizar = new Set();
 

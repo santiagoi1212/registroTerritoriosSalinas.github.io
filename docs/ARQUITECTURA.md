@@ -34,16 +34,16 @@ puede usar cualquiera.
 | Sección | Archivo | Quién la ve | Lee de |
 |---|---|---|---|
 | Mapa de territorios | `mapa.html` | todos | Territorios |
-| Publicadores (estado de documentos) | `publicadores.html` | admin, capitán | Publicadores + Informes |
+| Publicadores (estado de documentos) | `publicadores.html` | admin, capitán, territorios (solo ver) | Publicadores + Informes |
 | Organizar grupos | `publicadores.html?vista=grupos` | admin, capitán | Publicadores + Informes |
 | Usuarios | `publicadores.html?vista=usuarios` | admin | Auth |
-| Registro de cambios | `publicadores.html?vista=cambios` | admin | Publicadores (pestaña Cambios) |
+| Registro de cambios | `publicadores.html?vista=cambios` | admin | Publicadores y Territorios (pestaña Cambios de cada planilla) |
 | Estadísticas (se ve en el Inicio) | `publicadores.html?vista=estadisticas` | admin, capitán | Publicadores + Informes |
 | Datos personales | `datos-personales.html` | todos, también sin sesión | Publicadores |
 | Informes de predicación | `informes-predicacion/index.html` | admin, capitán | Informes |
 | Por grupo | `informes-predicacion/grupo.html` | todos | Informes |
-| Inactivos e irregulares | `informes-predicacion/inactivos.html` | admin, capitán | Informes |
-| Informes faltantes (WhatsApp) | `informes-predicacion/faltantes.html` | admin, capitán | Informes + Publicadores (celulares) |
+| Inactivos e irregulares | `informes-predicacion/inactivos.html` | admin, capitán, territorios | Informes |
+| Informes faltantes (WhatsApp) | `informes-predicacion/faltantes.html` | admin, capitán, territorios | Informes + Publicadores (celulares) |
 | Enviar informe | `informes/index.html` | todos | Publicadores |
 | Traslado | `traslado.html` | todos | Traslado |
 
@@ -57,7 +57,7 @@ eso es solo **en el navegador**. Lo que de verdad frena es el backend.
 | `admin` | Todo, de todos los grupos |
 | `capitan` | Las secciones de administración, pero **solo de su grupo**: Publicadores, Organizar grupos (puede sacar a alguien del grupo; mover, asignar, agregar y eliminar son del admin), Estadísticas, Informes, Inactivos y datos personales de su grupo |
 | `publicador` | Las secciones sin candado: Mapa, sus propios datos personales, Informes por grupo (solo el suyo), Informe de predicación |
-| `territorios` | Lo mismo que un publicador (su grupo en Informes por grupo, sus datos personales, el informe) y además el **Mapa de Territorios completo**: ve los territorios y registra manzanas. Borrar y asignar personales siguen siendo del admin. |
+| `territorios` | Lo mismo que un publicador (su grupo en Informes por grupo, sus datos personales, el informe), el **Mapa de Territorios completo** (ve los territorios y registra manzanas; borrar y asignar personales siguen siendo del admin) y, **de su grupo**: Publicadores **solo para ver** (ficha, datos personales y PDF, sin botones de edición; el servidor tampoco lo deja editar), Inactivos e irregulares e Informes faltantes. No entra a Organizar grupos, Estadísticas ni Informes de predicación. |
 
 **El grupo de cada uno** es el que tiene cargado su cuenta (columna
 *Grupo* en Administradores; viaja firmado en el token). Si está vacío, se
@@ -109,6 +109,10 @@ Para un rol que vea SOLO algunas secciones: agregarlo a `ACCESOS_POR_ROL` en
   nombre y Uso de Datos sin sesión. Con la constante en `true` vuelve S4:
   admin/capitán, o la persona misma (nombre y apellido de la cuenta = nombre
   en la planilla).
+- **Territorios** anota cada escritura (registrar, registrar varias, borrar
+  el último registro, asignar o quitar personales) en la pestaña **Cambios**
+  de su planilla; `?read=cambios&token=` la devuelve solo al admin (por el
+  rol del token, no por el nombre de usuario).
 - **Territorios** pide sesión para toda escritura y admin (según el token)
   para borrar y asignar personales. **Traslado** pide sesión para modificar
   y borrar; anotarse queda abierto. Leer sigue abierto en los dos (S3).
@@ -137,6 +141,11 @@ mismo valor; nunca en el código.
   `usuarios.js`, `cambios.js` e `inicio.js` (vista "Ver estado" y arranque). Lo que corre
   al cargar va en `inicio.js`, el último, porque usa funciones de los otros.
   Estilos en `publicadores/publicadores.css`.
+- `informes/script.js`: formulario del informe. Si no hay señal, guarda el
+  informe en `localStorage` (`salinas_informes_pendientes_v1`) y lo manda
+  solo al volver la conexión o al abrir la página de nuevo. `informes/sw.js`
+  (service worker, solo para `informes/`) deja abrir la página sin conexión:
+  primero la red, la copia guardada solo si no hay red.
 - `informes-predicacion/estado-actividad.js`: la regla Activo / Irregular /
   Inactivo (ver abajo). Es la única copia: la usan todas las pantallas.
 - `informes-predicacion/informes-cache.js`: caché compartida en el navegador

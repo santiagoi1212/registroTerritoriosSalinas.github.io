@@ -272,3 +272,29 @@ button:disabled {
     gap: 0;
   }
 }
+
+/* Informes guardados sin conexión (script.js) */
+.pendientes {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.pendientes.hidden { display: none; }
+.pendientes span { flex: 1; }
+.pendientes button { width: auto; margin: 0; padding: 8px 12px; font-size: 13px; }
+
+/* En celulares, menos de 16px hace que el iPhone agrande la pantalla al
+   tocar un campo (y quede así). */
+@media (max-width: 600px) {
+  input[type="text"],
+  input[type="number"],
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}

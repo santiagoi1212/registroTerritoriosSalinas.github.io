@@ -341,69 +341,174 @@ form.addEventListener("submit", async (e) => {
   const nombre =
     nombreSelect.value === "__otro__" ? nombreOtro.value.trim() : nombreSelect.value;
 
-  const datos = new FormData();
-  datos.append("grupo", grupoSelect.value);
-  datos.append("nombre", nombre);
-  datos.append("mes", document.getElementById("mes").value);
-  datos.append("anio", document.getElementById("anio").value);
-  datos.append("participo", participo);
-  datos.append("situacion", situacion.value);
-  datos.append(
-    "cursos",
-    participo === "Si" ? document.getElementById("cursos").value : ""
-  );
-  datos.append(
-    "horas",
-    participo === "Si" ? document.getElementById("horas").value : ""
-  );
-  datos.append(
-    "credito",
-    participo === "Si" && situacion.value === "Precursor Regular" && tieneCredito()
+  const datos = {
+    grupo: grupoSelect.value,
+    nombre: nombre,
+    mes: document.getElementById("mes").value,
+    anio: document.getElementById("anio").value,
+    participo: participo,
+    situacion: situacion.value,
+    cursos: participo === "Si" ? document.getElementById("cursos").value : "",
+    horas: participo === "Si" ? document.getElementById("horas").value : "",
+    credito: participo === "Si" && situacion.value === "Precursor Regular" && tieneCredito()
       ? creditoInput.value
-      : ""
-  );
-  datos.append(
-    "comentarios",
-    participo === "Si" ? document.getElementById("comentarios").value : ""
-  );
+      : "",
+    comentarios: participo === "Si" ? document.getElementById("comentarios").value : "",
+  };
 
   // El formulario se usa sin iniciar sesión, pero si hay una sesión abierta
   // en el portal se manda el token (por si el Apps Script se configura para
   // exigirla: INFORME_REQUIERE_SESION en google-apps-script-publicadores.js).
   const token = tokenSesion();
-  if (token) datos.append("token", token);
+  if (token) datos.token = token;
+
+  // Sin señal: se guarda en el celular y se manda solo después.
+  if (sinConexion()) {
+    guardarParaDespues(datos);
+    return;
+  }
 
   btnEnviar.disabled = true;
   mostrarMensaje("Enviando...", "");
 
   try {
-    const respuesta = await fetch(SCRIPT_URL, {
-      method: "POST",
-      body: datos,
-    });
-
-    const resultado = await respuesta.json();
-
-    if (resultado.status === "ok") {
-      mostrarMensaje("¡Datos guardados correctamente!", "ok");
-      form.reset();
-      restoFormulario.disabled = true;
-      nombreOtro.classList.add("hidden");
-      camposParticipacion.classList.add("hidden");
-      campoHoras.classList.remove("hidden");
-      campoCredito.classList.add("hidden");
-      limpiarCredito();
-      preseleccionarMesAnio();
-    } else {
-      throw new Error(resultado.message || "Error desconocido");
-    }
+    await mandarInforme(datos);
+    mostrarMensaje("¡Datos guardados correctamente!", "ok");
+    limpiarFormulario();
   } catch (err) {
-    mostrarMensaje("Hubo un error al guardar. Intentá de nuevo.", "error");
     console.error(err);
+    if (err.deRed) guardarParaDespues(datos);
+    else mostrarMensaje("Hubo un error al guardar. Intentá de nuevo.", "error");
   } finally {
     btnEnviar.disabled = false;
   }
 });
+
+function limpiarFormulario() {
+  form.reset();
+  restoFormulario.disabled = true;
+  nombreOtro.classList.add("hidden");
+  camposParticipacion.classList.add("hidden");
+  campoHoras.classList.remove("hidden");
+  campoCredito.classList.add("hidden");
+  limpiarCredito();
+  preseleccionarMesAnio();
+}
+
+// ---- Informes guardados sin conexión ----
+// Si no hay señal (o el pedido no llega a Google), el informe queda en
+// localStorage y se manda solo: al volver la conexión con la página
+// abierta, o la próxima vez que se abra. Un error que SÍ respondió Google
+// (por ejemplo, datos rechazados) no se guarda: se avisa como siempre.
+const CLAVE_PENDIENTES = "salinas_informes_pendientes_v1";
+let enviandoPendientes = false;
+
+function leerPendientes() {
+  try {
+    const lista = JSON.parse(localStorage.getItem(CLAVE_PENDIENTES) || "[]");
+    return Array.isArray(lista) ? lista : [];
+  } catch (err) {
+    return [];
+  }
+}
+
+function guardarPendientes(lista) {
+  try {
+    localStorage.setItem(CLAVE_PENDIENTES, JSON.stringify(lista));
+  } catch (err) {
+    // localStorage lleno/bloqueado: no hay dónde guardarlo.
+  }
+}
+
+function sinConexion() {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
+// Manda un informe. Si no llegó a Google tira un Error con deRed = true.
+async function mandarInforme(datos) {
+  const cuerpo = new FormData();
+  Object.keys(datos).forEach((k) => cuerpo.append(k, datos[k]));
+  let respuesta;
+  try {
+    respuesta = await fetch(SCRIPT_URL, { method: "POST", body: cuerpo });
+  } catch (err) {
+    const sinRed = new Error("Sin conexión");
+    sinRed.deRed = true;
+    throw sinRed;
+  }
+  const resultado = await respuesta.json();
+  if (resultado.status !== "ok") throw new Error(resultado.message || "Error desconocido");
+}
+
+function descripcionInforme(d) {
+  return d.nombre + " (" + d.mes + " " + d.anio + ")";
+}
+
+function guardarParaDespues(datos) {
+  const lista = leerPendientes();
+  lista.push({ datos: datos, guardado: Date.now() });
+  guardarPendientes(lista);
+  limpiarFormulario();
+  mostrarMensaje(
+    "📴 Sin conexión: el informe de " + descripcionInforme(datos) + " quedó guardado en este celular y se envía solo " +
+      "cuando vuelva la señal (con esta página abierta o la próxima vez que la abras). No hace falta cargarlo de nuevo.",
+    "ok"
+  );
+  actualizarAvisoPendientes();
+}
+
+function actualizarAvisoPendientes() {
+  const aviso = document.getElementById("pendientes");
+  if (!aviso) return;
+  const n = leerPendientes().length;
+  aviso.classList.toggle("hidden", n === 0);
+  const texto = document.getElementById("pendientes-texto");
+  if (texto) {
+    texto.textContent = n === 1
+      ? "📤 Hay 1 informe guardado sin enviar."
+      : "📤 Hay " + n + " informes guardados sin enviar.";
+  }
+}
+
+async function enviarPendientes() {
+  if (enviandoPendientes || sinConexion()) return;
+  let lista = leerPendientes();
+  if (!lista.length) return;
+  enviandoPendientes = true;
+  const enviados = [], rechazados = [];
+  try {
+    while (lista.length) {
+      const item = lista[0];
+      try {
+        await mandarInforme(item.datos);
+        enviados.push(descripcionInforme(item.datos));
+      } catch (err) {
+        if (err.deRed) break; // sigue sin señal: queda para la próxima
+        rechazados.push(descripcionInforme(item.datos) + ": " + err.message);
+      }
+      lista = lista.slice(1);
+      guardarPendientes(lista);
+    }
+  } finally {
+    enviandoPendientes = false;
+  }
+  if (rechazados.length) {
+    mostrarMensaje("No se pudo guardar el informe de " + rechazados.join("; ") + ". Cargalo de nuevo, por favor.", "error");
+  } else if (enviados.length) {
+    mostrarMensaje("✅ Se envió el informe guardado de " + enviados.join(", ") + ".", "ok");
+  }
+  actualizarAvisoPendientes();
+}
+
+const btnReenviar = document.getElementById("btn-reenviar");
+if (btnReenviar && btnReenviar.addEventListener) btnReenviar.addEventListener("click", enviarPendientes);
+if (window.addEventListener) window.addEventListener("online", enviarPendientes);
+
+// La página también abre sin señal: sw.js guarda una copia (siempre se
+// usa la de la red cuando hay).
+if (typeof navigator !== "undefined" && navigator.serviceWorker && window.isSecureContext) {
+  navigator.serviceWorker.register("sw.js").catch((err) => console.error(err));
+}
 
 // No se muestra el formulario hasta que el combo de Grupo termine de
 // cargar (haya salido bien o mal) — mientras tanto se ve "Cargando
@@ -413,5 +518,7 @@ form.addEventListener("submit", async (e) => {
   document.getElementById("pagina-cargando").style.display = "none";
   document.getElementById("header-formulario").style.display = "";
   document.getElementById("contenedor-formulario").style.display = "";
+  actualizarAvisoPendientes();
+  enviarPendientes();
 })();
 preseleccionarMesAnio();

@@ -207,7 +207,7 @@ if (vistaActual === 'grupos'){
 } else if (vistaActual === 'cambios'){
   viewCambios.style.display = 'block';
   document.getElementById('pagina-titulo').textContent = 'Registro de cambios';
-  document.getElementById('pagina-subtitulo').textContent = 'Quién cambió qué y cuándo: grupos, estados, altas, bajas y documentos.';
+  document.getElementById('pagina-subtitulo').textContent = 'Quién cambió qué y cuándo en Publicadores (grupos, estados, altas, bajas, documentos) y en el mapa de territorios.';
 } else {
   viewEstado.style.display = 'block';
 }
@@ -226,14 +226,18 @@ async function refrescarVista(){
     ? usuarioActual === 'sinchausti'
     : vistaActual === 'cambios'
       ? role === 'admin'
-      : ROLES_PERMITIDOS.includes(role);
+      : role === 'territorios'
+        ? VISTAS_SOLO_LECTURA.includes(vistaActual)
+        : ROLES_PERMITIDOS.includes(role);
   const permitido = logged && rolAlcanza;
   document.getElementById('forbidden').style.display = (logged && !permitido) ? 'block' : 'none';
   document.getElementById('forbidden-texto').textContent = vistaActual === 'usuarios'
     ? 'La sección Administradores es solo para el usuario sinchausti.'
     : vistaActual === 'cambios'
       ? 'El registro de cambios es solo para el admin.'
-      : 'Esta sección es solo para administración / capitanes.';
+      : role === 'territorios'
+        ? 'Con tu usuario podés ver Publicadores (tu grupo), pero no esta sección.'
+        : 'Esta sección es solo para administración / capitanes.';
   document.getElementById('contenido').style.display  = permitido ? 'block' : 'none';
   ['btnAgregarPublicador', 'btnAgregarPublicadorGrupos'].forEach(id => {
     document.getElementById(id).style.display = esAdmin() ? '' : 'none';

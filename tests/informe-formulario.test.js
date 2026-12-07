@@ -61,6 +61,7 @@ function cargarFormulario(opciones) {
     createElement: () => ({ value: "", textContent: "" }),
   };
   const almacen = new Map(opciones.cache ? [["salinas_informe_publicadores_cache_v1", JSON.stringify(opciones.cache)]] : []);
+  if (opciones.pendientes) almacen.set("salinas_informes_pendientes_v1", JSON.stringify(opciones.pendientes));
   const localStorage = { getItem: (k) => (almacen.has(k) ? almacen.get(k) : null), setItem: (k, v) => almacen.set(k, String(v)) };
   const ahora = opciones.ahora || new Date(2026, 2, 15).getTime();
   const DateFalso = class extends Date {
@@ -69,7 +70,10 @@ function cargarFormulario(opciones) {
   };
   const fetchFalso = async (url, init) => {
     pedidos.push({ url: String(url), init });
-    if (init && init.method === "POST") return { json: async () => (opciones.respuestaEnvio || { status: "ok" }) };
+    if (init && init.method === "POST") {
+      if (opciones.postSinRed && opciones.postSinRed()) throw new TypeError("Failed to fetch");
+      return { json: async () => (opciones.respuestaEnvio || { status: "ok" }) };
+    }
     return { json: async () => ({ status: "ok", publicadores: opciones.publicadores || [] }) };
   };
   const window = { AuthApp: opciones.token ? { getApiToken: () => opciones.token } : undefined };
@@ -212,4 +216,60 @@ test("formulario: los campos de horas solo aceptan números (y una sola coma o p
   const entero = { target: { value: "1.5" } };
   f.listo.sanearInput(entero, false);
   assert.equal(entero.target.value, "15");
+});
+
+// --- Sin conexión: el informe se guarda y se manda después ---
+function sinRed(f) {
+  // A partir de ahora los POST fallan como sin señal (fetch rechaza).
+  f.redCaida = true;
+}
+
+test("formulario sin conexión: si el envío no llega a Google, se guarda en el celular y se manda al volver la señal", async () => {
+  const f = cargarFormulario({ publicadores: PUBLICADORES, postSinRed: () => f.redCaida });
+  await f.esperar();
+  sinRed(f);
+  f.$("grupo").value = "2"; f.$("nombre").value = "Ana Alfa";
+  f.radios.participo[1].checked = true;
+  await f.enviar();
+  assert.match(f.$("mensaje").textContent, /Sin conexión.*Ana Alfa \(Febrero 2026\).*guardado/);
+  const guardados = JSON.parse(f.almacen.get("salinas_informes_pendientes_v1"));
+  assert.equal(guardados.length, 1);
+  assert.equal(guardados[0].datos.nombre, "Ana Alfa");
+  assert.equal(f.$("pendientes").classList.contains("hidden"), false);
+  assert.match(f.$("pendientes-texto").textContent, /1 informe guardado/);
+
+  // Botón "Enviar ahora" todavía sin señal: sigue guardado.
+  f.$("btn-reenviar").disparar("click"); await f.esperar(); await f.esperar();
+  assert.equal(JSON.parse(f.almacen.get("salinas_informes_pendientes_v1")).length, 1);
+
+  // Vuelve la señal.
+  f.redCaida = false;
+  f.$("btn-reenviar").disparar("click"); await f.esperar(); await f.esperar(); await f.esperar();
+  assert.equal(f.ultimoEnvio().nombre, "Ana Alfa");
+  assert.deepEqual(JSON.parse(f.almacen.get("salinas_informes_pendientes_v1")), []);
+  assert.match(f.$("mensaje").textContent, /Se envió el informe guardado de Ana Alfa/);
+  assert.equal(f.$("pendientes").classList.contains("hidden"), true);
+});
+
+test("formulario sin conexión: lo guardado se manda solo al abrir la página; si Google lo rechaza, se avisa y se saca", async () => {
+  const pendientes = [
+    { datos: { grupo: "2", nombre: "Ana Alfa", mes: "Enero", anio: "2026", participo: "No" }, guardado: 1 },
+  ];
+  const ok = cargarFormulario({ publicadores: PUBLICADORES, pendientes });
+  for (let i = 0; i < 6; i++) await ok.esperar();
+  assert.equal(ok.ultimoEnvio().mes, "Enero");
+  assert.deepEqual(JSON.parse(ok.almacen.get("salinas_informes_pendientes_v1")), []);
+
+  const mal = cargarFormulario({ publicadores: PUBLICADORES, pendientes, respuestaEnvio: { status: "error", message: "rechazado" } });
+  for (let i = 0; i < 6; i++) await mal.esperar();
+  assert.match(mal.$("mensaje").textContent, /No se pudo guardar el informe de Ana Alfa \(Enero 2026\): rechazado/);
+  assert.deepEqual(JSON.parse(mal.almacen.get("salinas_informes_pendientes_v1")), []);
+});
+
+test("formulario: un error que respondió Google no se guarda para después", async () => {
+  const f = cargarFormulario({ publicadores: PUBLICADORES, respuestaEnvio: { status: "error", message: "x" } });
+  await f.esperar();
+  f.radios.participo[1].checked = true;
+  await f.enviar();
+  assert.equal(f.almacen.has("salinas_informes_pendientes_v1"), false);
 });

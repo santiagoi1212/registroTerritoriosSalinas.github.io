@@ -439,14 +439,18 @@ test("sesión: guardarDatosPersonales alcanza con cualquier usuario logueado, si
   assert.notEqual(r.codigo, "otra_persona");
 });
 
-// --- Rol "territorios": como un publicador (además del mapa completo) ---
+// --- Rol "territorios": ve su grupo como un capitán, pero no edita ---
 
-test("rol territorios: ve su grupo y sus propios datos personales, como un publicador", () => {
+test("rol territorios: ve su grupo y los datos personales de su grupo, como un capitán", () => {
   const { get, postCon } = preparar({ datosConSesion: true, publicadores: publicadores(7) });
   const t = token("territorios", undefined, "Persona Numero 1");
   assert.deepEqual(get("publicadoresDetalle", { token: t }).publicadores.map(p => p.Nombre).sort(), ["Persona Numero 1", "Persona Numero 6"]);
   assert.equal(get("datosPersonales", { token: t, nombre: "Persona Numero 1" }).codigo, undefined);
-  assert.equal(get("datosPersonales", { token: t, nombre: "Persona Numero 6" }).codigo, "otra_persona", "los de otro, no");
+  assert.equal(get("datosPersonales", { token: t, nombre: "Persona Numero 6" }).codigo, undefined, "los de su grupo, sí");
+  assert.equal(get("datosPersonales", { token: t, nombre: "Persona Numero 2" }).codigo, "otra_persona", "los de otro grupo, no");
+  for (const action of ["cambiarGrupo", "subirDocumento", "borrarDocumento", "actualizarDatosPersonalesAdmin", "cambiarUsoDatos", "renombrarPublicador"]) {
+    assert.equal(postCon(t, { action, nombre: "Persona Numero 6", grupo: "1", nuevoNombre: "x", valor: "Si", tipo: "dpa" }).codigo, "sin_permiso", action);
+  }
   assert.notEqual(postCon(t, { action: "guardarDatosPersonales", nombre: "Persona Numero 1", direccion: "x" }).codigo, "otra_persona");
   assert.equal(postCon(t, { action: "cambiarEstado", nombre: "Persona Numero 1", estado: "Publicador" }).codigo, "sin_permiso", "no edita");
 });
@@ -603,7 +607,7 @@ test("registro de cambios: solo el admin lo puede leer", () => {
 });
 
 // --- Teléfonos para el aviso de informes faltantes ---
-test("teléfonos: el capitán ve los de su grupo, el admin todos, el publicador ninguno", () => {
+test("teléfonos: el capitán y territorios ven los de su grupo, el admin todos, el publicador ninguno", () => {
   const { get, postCon } = preparar();
   assert.equal(postCon(null, { action: "guardarDatosPersonales", nombre: "Persona Numero 1", telefonoCelular: "099 123 456" }).ok, true);
   const capitan = tokenFirmado({ rol: "capitan", grupo: "2", exp: AHORA + UNA_HORA });
@@ -612,6 +616,8 @@ test("teléfonos: el capitán ve los de su grupo, el admin todos, el publicador 
   const todos = get("telefonos").telefonos;
   assert.equal(todos.length, 3);
   assert.equal(todos.find(t => t.nombre === "Persona Numero 2").celular, "", "sin datos personales: vacío");
+  const territorios = tokenFirmado({ rol: "territorios", grupo: "2", exp: AHORA + UNA_HORA });
+  assert.deepEqual(get("telefonos", { token: territorios }).telefonos.map(t => t.nombre), ["Persona Numero 1"], "territorios: su grupo");
   const publicador = tokenFirmado({ rol: "publicador", nombre: "Persona Numero 1", exp: AHORA + UNA_HORA });
   assert.equal(get("telefonos", { token: publicador }).codigo, "sin_permiso");
   assert.equal(get("telefonos", { token: undefined }).codigo, "sin_sesion");

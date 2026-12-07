@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Informe de Predicación</title>
-<link rel="stylesheet" href="style.css?v=202612071513">
+<link rel="stylesheet" href="style.css?v=202612071631">
 </head>
 <body>
   <div id="pagina-cargando">
@@ -140,12 +140,17 @@
       <button type="submit" id="btn-enviar">Enviar informe</button>
 
       <p id="mensaje" class="mensaje" role="status"></p>
+
+      <div id="pendientes" class="pendientes hidden" role="status">
+        <span id="pendientes-texto"></span>
+        <button type="button" id="btn-reenviar">Enviar ahora</button>
+      </div>
     </form>
 
     <p class="nota-pie">Los campos marcados con * son obligatorios.</p>
   </div>
 
 <script src="../app-auth.js?v=20261205"></script>
-<script src="script.js?v=202612071513"></script>
+<script src="script.js?v=202612071627"></script>
 </body>
 </html>

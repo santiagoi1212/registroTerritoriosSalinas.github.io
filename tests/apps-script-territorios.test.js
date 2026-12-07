@@ -172,3 +172,43 @@ test("read=registros: devuelve el historial completo para el S-13", () => {
   assert.equal(r.ok, true);
   assert.equal(r.registros.length, 2);
 });
+
+// --- Registro de cambios (hoja "Cambios", ?read=cambios) ---
+test("registro de cambios: anota registrar, varios, borrar y personales con quién lo hizo", () => {
+  const { post, get, entorno } = preparar([["Juan", "T1-1", new Date(2026, 10, 20), "Tarde", "No", ""]]);
+  post({ id: "T2-1", capitan: "Ana", finalizado: "Si", turno: "Mañana", fecha: "2026-12-01", comentario: "nadie" });
+  post({ op: "registrar_varios", ids: ["T3-1", "T3-2"], capitan: "Ana" });
+  post({ op: "delete_last", id: "T1-1" }, "admin");
+  post({ op: "personal_asignar", territorio: "86", persona: "Ana Alfa", manzanas: ["86-1"] }, "admin");
+  post({ op: "personal_quitar", territorio: "86", manzanas: ["86-1"] }, "admin");
+
+  const filas = entorno.planillas[ID].hoja("Cambios")._datos;
+  assert.deepEqual(filas[0], ["Fecha", "Usuario", "Rol", "Acción", "Manzana / territorio", "Detalle"]);
+  assert.deepEqual(filas.slice(1).map(f => [f[1], f[3], f[4]]), [
+    ["ana", "registrar", "T2-1"],
+    ["ana", "registrarVarios", "T3-1, T3-2"],
+    ["admin1", "borrarRegistro", "T1-1"],
+    ["admin1", "asignarPersonal", "Territorio 86"],
+    ["admin1", "quitarPersonal", "Territorio 86"],
+  ]);
+  assert.match(filas[1][5], /Finalizado: Si · Mañana · 2026-12-01 · Capitán: Ana/);
+  assert.doesNotMatch(filas[1][5], /nadie/, "la observación no se copia");
+  assert.match(filas[4][5], /Asignado a Ana Alfa · manzanas: 86-1/);
+
+  const r = get({ read: "cambios", token: tokenFirmado({ usuario: "admin1", rol: "admin", exp: entorno.globals.Date.now() + 60000 }) });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.cambios.map(c => c.accion), ["quitarPersonal", "asignarPersonal", "borrarRegistro", "registrarVarios", "registrar"], "más nuevos primero");
+  assert.equal(r.cambios[0].persona, "Territorio 86");
+});
+
+test("registro de cambios: ?read=cambios es solo para el admin; un pedido rechazado no se anota", () => {
+  const { post, get, entorno } = preparar();
+  const exp = entorno.globals.Date.now() + 60000;
+  assert.equal(get({ read: "cambios" }).ok, false, "sin sesión");
+  assert.equal(get({ read: "cambios", token: tokenFirmado({ usuario: "ana", rol: "publicador", exp }) }).ok, false, "publicador");
+  assert.equal(get({ read: "cambios", token: tokenFirmado({ usuario: "sinchausti", rol: "capitan", exp }) }).ok, false,
+    "el nombre de usuario no alcanza, cuenta el rol");
+  assert.equal(get({ read: "cambios", token: tokenFirmado({ usuario: "admin1", rol: "admin", exp }) }).cambios.length, 0);
+  assert.equal(post({ op: "delete_last", id: "T1-1" }).ok, false);
+  assert.ok(!entorno.planillas[ID].hoja("Cambios"), "no se creó la hoja");
+});
