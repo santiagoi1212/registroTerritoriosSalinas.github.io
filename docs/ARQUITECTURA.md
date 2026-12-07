@@ -37,11 +37,13 @@ puede usar cualquiera.
 | Publicadores (estado de documentos) | `publicadores.html` | admin, capitán | Publicadores + Informes |
 | Organizar grupos | `publicadores.html?vista=grupos` | admin, capitán | Publicadores + Informes |
 | Usuarios | `publicadores.html?vista=usuarios` | admin | Auth |
+| Registro de cambios | `publicadores.html?vista=cambios` | admin | Publicadores (pestaña Cambios) |
 | Estadísticas (se ve en el Inicio) | `publicadores.html?vista=estadisticas` | admin, capitán | Publicadores + Informes |
 | Datos personales | `datos-personales.html` | todos, también sin sesión | Publicadores |
 | Informes de predicación | `informes-predicacion/index.html` | admin, capitán | Informes |
 | Por grupo | `informes-predicacion/grupo.html` | todos | Informes |
 | Inactivos e irregulares | `informes-predicacion/inactivos.html` | admin, capitán | Informes |
+| Informes faltantes (WhatsApp) | `informes-predicacion/faltantes.html` | admin, capitán | Informes + Publicadores (celulares) |
 | Enviar informe | `informes/index.html` | todos | Publicadores |
 | Traslado | `traslado.html` | todos | Traslado |
 
@@ -95,6 +97,12 @@ Para un rol que vea SOLO algunas secciones: agregarlo a `ACCESOS_POR_ROL` en
   de la Autorización de Uso de Datos para adjuntarlo al **PDF de la ficha**
   (botón *Exportar PDF*, `exportar-publicador.js`). Pide sesión siempre:
   admin, capitán de su grupo o la persona misma.
+- `?action=telefonos` (Publicadores, admin y capitán de su grupo) da nombre,
+  grupo y celular para `informes-predicacion/faltantes.html`.
+- Cada cambio hecho por `doPost` se anota en la pestaña **Cambios** de la
+  planilla de Publicadores (fecha, usuario, rol, acción, persona y un detalle
+  sin datos personales). `?action=cambios` (solo admin) devuelve los últimos
+  300 para `publicadores.html?vista=cambios`.
 - **Datos personales quedan abiertos sin sesión** (decisión del 05/12/2026,
   `DATOS_PERSONALES_REQUIERE_SESION = false`): cualquiera con el link ve y
   guarda los datos de cualquiera. `?action=listaDatosPersonales` da grupo,
@@ -122,11 +130,11 @@ mismo valor; nunca en el código.
 - `app-publicadores.js`: carga de Publicadores, cruce con el estado de
   actividad, caché en el navegador y armado de la tabla. Lo usan
   `publicadores.html` y `datos-personales.html`.
-- `publicadores.html`: las vistas Ver estado, Organizar grupos, Estadísticas y
-  Usuarios, y la ficha de cada persona. La página tiene solo el HTML; el
+- `publicadores.html`: las vistas Ver estado, Organizar grupos, Estadísticas,
+  Usuarios y Registro de cambios, y la ficha de cada persona. La página tiene solo el HTML; el
   código está en `publicadores/` y se carga en este orden: `comun.js`
   (token, avisos, roles), `ficha.js`, `estadisticas.js`, `grupos.js`,
-  `usuarios.js` e `inicio.js` (vista "Ver estado" y arranque). Lo que corre
+  `usuarios.js`, `cambios.js` e `inicio.js` (vista "Ver estado" y arranque). Lo que corre
   al cargar va en `inicio.js`, el último, porque usa funciones de los otros.
   Estilos en `publicadores/publicadores.css`.
 - `informes-predicacion/estado-actividad.js`: la regla Activo / Irregular /

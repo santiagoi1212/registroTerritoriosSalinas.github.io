@@ -566,3 +566,53 @@ test("documentoUsoDatos: siempre pide sesión; capitán solo de su grupo", () =>
   assert.equal(get("documentoUsoDatos", { token: t, nombre: "Persona Numero 6" }).status, "ok");
   assert.equal(get("documentoUsoDatos", { token: t, nombre: "Persona Numero 2" }).codigo, "otra_persona");
 });
+
+// --- Registro de cambios (pestaña "Cambios") ---
+test("registro de cambios: anota quién hizo cada escritura que salió bien, sin valores de datos personales", () => {
+  const { get, post, postCon, gas, entorno } = preparar();
+  const tokenCapitan = tokenFirmado({ usuario: "capi", rol: "capitan", grupo: "2", exp: AHORA + UNA_HORA });
+  assert.equal(post({ action: "cambiarGrupo", nombre: "Persona Numero 1", grupo: "5" }).ok, true);
+  assert.equal(post({ action: "cambiarGrupo", nombre: "Nadie", grupo: "1" }).ok, false, "falla: no se anota");
+  assert.equal(postCon(null, { action: "guardarDatosPersonales", nombre: "Persona Numero 2", direccion: "Calle Secreta 123", telefonoCelular: "099111222" }).ok, true);
+  assert.equal(postCon(tokenCapitan, { action: "cambiarEstado", nombre: "Persona Numero 1", estados: ["Anciano"] }).ok, false, "ya no es de su grupo");
+  assert.equal(post({ action: "cambiarEstado", nombre: "Persona Numero 3", estados: ["Anciano", "Precursor Regular"] }).ok, true);
+  gas.doPost({ postData: { type: "multipart/form-data", contents: "" },
+    parameter: { grupo: "1", nombre: "Persona Numero 1", mes: "diciembre", anio: "2026", participo: "Si" } });
+
+  const hoja = entorno.planillas[ID_PLANILLA].hoja("Cambios");
+  assert.ok(hoja, "crea la pestaña Cambios");
+  const todo = JSON.stringify(hoja._datos);
+  assert.ok(!todo.includes("Calle Secreta") && !todo.includes("099111222"), "no guarda los valores de los datos personales");
+
+  const r = get("cambios");
+  assert.equal(r.status, "ok");
+  assert.deepEqual(r.cambios.map(c => [c.usuario, c.accion, c.persona, c.detalle]), [
+    ["admin1", "cambiarEstado", "Persona Numero 3", "Estado: Anciano, Precursor Regular"],
+    ["(sin sesión)", "guardarDatosPersonales", "Persona Numero 2", "Datos personales (formulario)"],
+    ["admin1", "cambiarGrupo", "Persona Numero 1", "Pasó al grupo 5"],
+  ], "del más nuevo al más viejo; ni el error, ni el rechazo, ni el informe mensual");
+  assert.ok(!isNaN(Date.parse(r.cambios[0].fecha)));
+});
+
+test("registro de cambios: solo el admin lo puede leer", () => {
+  const { get } = preparar();
+  assert.equal(get("cambios", { token: undefined }).codigo, "sin_sesion");
+  const capitan = tokenFirmado({ rol: "capitan", grupo: "2", exp: AHORA + UNA_HORA });
+  assert.equal(get("cambios", { token: capitan }).codigo, "sin_permiso");
+  assert.deepEqual(get("cambios").cambios, [], "sin pestaña todavía: lista vacía");
+});
+
+// --- Teléfonos para el aviso de informes faltantes ---
+test("teléfonos: el capitán ve los de su grupo, el admin todos, el publicador ninguno", () => {
+  const { get, postCon } = preparar();
+  assert.equal(postCon(null, { action: "guardarDatosPersonales", nombre: "Persona Numero 1", telefonoCelular: "099 123 456" }).ok, true);
+  const capitan = tokenFirmado({ rol: "capitan", grupo: "2", exp: AHORA + UNA_HORA });
+  assert.deepEqual(get("telefonos", { token: capitan }).telefonos,
+    [{ nombre: "Persona Numero 1", grupo: "2", celular: "099 123 456" }]);
+  const todos = get("telefonos").telefonos;
+  assert.equal(todos.length, 3);
+  assert.equal(todos.find(t => t.nombre === "Persona Numero 2").celular, "", "sin datos personales: vacío");
+  const publicador = tokenFirmado({ rol: "publicador", nombre: "Persona Numero 1", exp: AHORA + UNA_HORA });
+  assert.equal(get("telefonos", { token: publicador }).codigo, "sin_permiso");
+  assert.equal(get("telefonos", { token: undefined }).codigo, "sin_sesion");
+});

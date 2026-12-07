@@ -8,16 +8,16 @@
     "huella": "a6883589285ae151"
   },
   "app-publicadores.js": {
-    "v": "20261205",
-    "huella": "e9ab06b4675455ff"
+    "v": "202612071557",
+    "huella": "c7bc9b5eb074fd3d"
   },
   "app.js": {
     "v": "20261207",
     "huella": "9c2d6ee864112781"
   },
   "exportar-publicador.js": {
-    "v": "20261207",
-    "huella": "c6e31383385f0836"
+    "v": "202612071557",
+    "huella": "3d6d7e42f76f09f3"
   },
   "grupos_salinas.js": {
     "v": "9",
@@ -26,6 +26,10 @@
   "informes-predicacion/estado-actividad.js": {
     "v": "20261205",
     "huella": "994868f24211c71a"
+  },
+  "informes-predicacion/faltantes.js": {
+    "v": "1",
+    "huella": "5447aab249a97df8"
   },
   "informes-predicacion/informes-cache.js": {
     "v": "20261205",
@@ -43,6 +47,10 @@
     "v": "6",
     "huella": "aa91e1a72f4e1e87"
   },
+  "publicadores/cambios.js": {
+    "v": "1",
+    "huella": "4e23c47fa666884a"
+  },
   "publicadores/comun.js": {
     "v": "202612071514",
     "huella": "0d61943f4b06ba1c"
@@ -52,20 +60,20 @@
     "huella": "10fabfddefb6f2d0"
   },
   "publicadores/ficha.js": {
-    "v": "202612071514",
-    "huella": "178b6416908859bb"
+    "v": "202612071557",
+    "huella": "2d220b21e1dbaedb"
   },
   "publicadores/grupos.js": {
     "v": "202612071514",
     "huella": "5a54567f7814d3ed"
   },
   "publicadores/inicio.js": {
-    "v": "202612071514",
-    "huella": "4288f9d840096727"
+    "v": "202612071558",
+    "huella": "0e0d898ade9c0d38"
   },
   "publicadores/publicadores.css": {
-    "v": "202612071514",
-    "huella": "d2d8634037742ba4"
+    "v": "202612071558",
+    "huella": "de1eece8a8d221aa"
   },
   "publicadores/usuarios.js": {
     "v": "202612071514",

@@ -6,12 +6,20 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Portal Salón Salinas</title>
+<!-- Instalable como app (Chrome/Android: "Instalar app"; iPhone: Compartir > "Agregar a inicio"). -->
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./iconos/icono.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./iconos/apple-touch-icon.png">
+<meta name="theme-color" content="#0b1220">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Salinas">
 
 <script src="./app-config.js?v=20261205"></script>
 <script src="./app-auth.js?v=20261205"></script>
 <script src="./informes-predicacion/estado-actividad.js?v=20261205"></script>
 <script src="./informes-predicacion/informes-cache.js?v=20261205"></script>
-<script src="./app-publicadores.js?v=20261205"></script>
+<script src="./app-publicadores.js?v=202612071557"></script>
 
 <style>
   :root{
@@ -563,6 +571,12 @@ const ACCESOS = [
     usuarios: ['sinchausti'] // el backend de login también lo exige
   },
   {
+    group: 'Administración', icon: '🕓', title: 'Registro de cambios',
+    desc: 'Quién cambió qué y cuándo en Publicadores: grupos, estados, altas, bajas y documentos.',
+    href: './publicadores.html?vista=cambios',
+    roles: ['admin']
+  },
+  {
     group: 'Administración', icon: '📝', title: 'Llenar datos personales',
     desc: 'Formulario de datos personales (contacto, salud, emergencia).',
     href: './datos-personales.html',
@@ -584,6 +598,12 @@ const ACCESOS = [
     group: 'Predicación', icon: '⛔', title: 'Inactivos e irregulares',
     desc: 'Inactivos (6 meses sin participar, ya no cuentan como publicadores) y los irregulares que podrían quedar inactivos.',
     href: './informes-predicacion/inactivos.html',
+    roles: ['admin','capitan']
+  },
+  {
+    group: 'Predicación', icon: '📱', title: 'Informes faltantes',
+    desc: 'Quién no envió el informe del mes, con un botón para recordárselo por WhatsApp.',
+    href: './informes-predicacion/faltantes.html',
     roles: ['admin','capitan']
   },
   {

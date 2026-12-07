@@ -409,8 +409,100 @@ function doPost(e) {
   // (nombre que no existe, acción desconocida, etc.) no se escribió nada y
   // la caché sigue siendo válida.
   const salida = doPostDespachar_(e);
-  if (respuestaExitosa_(salida)) invalidarCacheDetalle_();
+  if (respuestaExitosa_(salida)) {
+    invalidarCacheDetalle_();
+    registrarCambio_(auth, leerPedidoPost_(e), salida);
+  }
   return salida;
+}
+
+// ===================================================================
+// Registro de cambios (pestaña "Cambios"): quién cambió qué y cuándo.
+// Se anota cada escritura que salió bien, menos el envío del informe
+// mensual. El detalle NUNCA guarda los valores de los datos personales ni
+// los archivos: solo qué se hizo. Si anotar falla, el cambio queda igual.
+// ===================================================================
+const NOMBRE_HOJA_CAMBIOS = "Cambios";
+const ENCABEZADOS_CAMBIOS = ["Fecha", "Usuario", "Rol", "Acción", "Persona", "Detalle"];
+const CAMBIOS_A_DEVOLVER = 300;
+
+function detalleCambio_(accion, d, r) {
+  d = d || {}; r = r || {};
+  switch (accion) {
+    case "subirDocumento": return "Subió " + (d.tipo || "documento") + (d.fileName ? " (" + d.fileName + ")" : "");
+    case "borrarDocumento": return "Borró " + (d.tipo || "documento");
+    case "guardarDatosPersonales": return "Datos personales (formulario)";
+    case "actualizarDatosPersonalesAdmin": return "Datos personales (ficha)";
+    case "cambiarGrupo": return d.sinGrupo === true ? "Quitado del grupo" : "Pasó al grupo " + d.grupo;
+    case "renombrarPublicador": return "Nuevo nombre: " + d.nuevoNombre;
+    case "importarRespuestas": return "Cerrar mes: " + (Array.isArray(d.filas) ? d.filas.length : 0) + " informes";
+    case "eliminarRespuestasDePersona": return "Informes borrados: " + (r.borradas || 0);
+    case "cambiarEstado": return "Estado: " + ((Array.isArray(d.estados) ? d.estados.join(", ") : d.estados) || "(ninguno)");
+    case "cambiarUsoDatos": return "Uso de Datos: " + (d.valor || "(vacío)");
+    case "agregarPublicador": return d.sinGrupo ? "Agregado sin grupo" : "Agregado al grupo " + d.grupo;
+    case "eliminarPublicador": return "Eliminado";
+    default: return "";
+  }
+}
+
+function hojaCambios_(libro) {
+  libro = libro || SpreadsheetApp.openById(ID_PLANILLA_PUBLICADORES);
+  let hoja = libro.getSheetByName(NOMBRE_HOJA_CAMBIOS);
+  if (!hoja) {
+    hoja = libro.insertSheet(NOMBRE_HOJA_CAMBIOS);
+    hoja.appendRow(ENCABEZADOS_CAMBIOS);
+    hoja.setFrozenRows(1);
+  }
+  return hoja;
+}
+
+function registrarCambio_(auth, pedido, salida) {
+  if (!pedido || pedido.tipo !== "json" || !pedido.accion) return;
+  try {
+    let r = {};
+    try { r = JSON.parse(salida.getContent()); } catch (err) { /* sin detalle extra */ }
+    const d = pedido.datos || {};
+    hojaCambios_().appendRow([
+      new Date(),
+      (auth && auth.usuario) || "(sin sesión)",
+      (auth && auth.rol) || "",
+      pedido.accion,
+      String(d.nombre || ""),
+      detalleCambio_(pedido.accion, d, r),
+    ]);
+  } catch (err) {
+    console.error("No se pudo anotar el cambio: " + err);
+  }
+}
+
+// Los últimos cambios, del más nuevo al más viejo (solo admin).
+function leerCambios_(limite) {
+  const libro = SpreadsheetApp.openById(ID_PLANILLA_PUBLICADORES);
+  const hoja = libro.getSheetByName(NOMBRE_HOJA_CAMBIOS);
+  if (!hoja || hoja.getLastRow() < 2) return [];
+  const n = Math.min(limite || CAMBIOS_A_DEVOLVER, hoja.getLastRow() - 1);
+  const desde = hoja.getLastRow() - n + 1;
+  return hoja.getRange(desde, 1, n, ENCABEZADOS_CAMBIOS.length).getValues().reverse().map(f => ({
+    fecha: esFecha_(f[0]) ? f[0].toISOString() : String(f[0] || ""),
+    usuario: String(f[1] || ""), rol: String(f[2] || ""), accion: String(f[3] || ""),
+    persona: String(f[4] || ""), detalle: String(f[5] || ""),
+  }));
+}
+
+// Celular de cada persona que la sesión puede ver (admin: todos; capitán:
+// su grupo), para el aviso de informes faltantes. Sale de las cachés de
+// detalle y de datos personales: no suma lecturas de planilla.
+function telefonosVisibles_(auth) {
+  const grupo = grupoDeSesion_(auth);
+  const personas = obtenerPublicadoresDetalleConCache_()
+    .filter(p => grupo === null || (!!grupo && String(p.Grupo || "").trim() === grupo));
+  const datos = obtenerTodosLosDatosPersonalesConCache_();
+  const porClave = {};
+  Object.keys(datos).forEach(n => { porClave[normalizarNombre_(n)] = datos[n]; });
+  return personas.map(p => {
+    const dp = datos[String(p.Nombre || "").trim()] || porClave[normalizarNombre_(p.Nombre)] || {};
+    return { nombre: String(p.Nombre || ""), grupo: String(p.Grupo || ""), celular: String(dp.telefonoCelular || "") };
+  });
 }
 
 function doPostDespachar_(e) {
@@ -520,6 +612,19 @@ function doGet(e) {
       if (!puedeVerDatosDe_(auth, e.parameter.nombre)) return respuestaRechazo_(RECHAZO_OTRA_PERSONA);
       const r = obtenerDocumentoUsoDatos_(e.parameter.nombre);
       return respuesta(Object.assign({ status: r.ok ? "ok" : "error", message: r.error }, r.ok ? r : {}));
+    }
+    if (e.parameter.action === "telefonos") {
+      // Aviso de informes faltantes: celulares de la gente que el capitán
+      // (su grupo) o el admin (todos) pueden ver. Los publicadores, no.
+      const auth = verificarSesion_(e.parameter.token, ["admin", "capitan"]);
+      if (!auth.ok) return respuestaRechazo_(auth);
+      return respuesta({ status: "ok", telefonos: telefonosVisibles_(auth) });
+    }
+    if (e.parameter.action === "cambios") {
+      // Registro de cambios: solo el admin.
+      const auth = verificarSesion_(e.parameter.token, ROLES_SOLO_ADMIN);
+      if (!auth.ok) return respuestaRechazo_(auth);
+      return respuesta({ status: "ok", cambios: leerCambios_(Number(e.parameter.limite) || CAMBIOS_A_DEVOLVER) });
     }
     return respuesta({ status: "error", message: "Acción no reconocida" });
   } catch (err) {

@@ -1,5 +1,6 @@
 // Exportación en PDF de la ficha de un publicador (botón "Exportar PDF" de
-// la ficha en publicadores.html).
+// la ficha en publicadores.html), o de las fichas de todo un grupo en un
+// solo PDF (botón "PDF del grupo" en la tabla de Publicadores).
 //
 // El PDF tiene, en este orden:
 //   1. Datos principales (grupo, sexo, estado, actividad, DPA, Uso de Datos…)
@@ -90,10 +91,10 @@
     return { meses: meses, resumen: resumen };
   }
 
-  function nombreArchivo(nombre) {
+  function nombreArchivo(nombre, prefijo) {
     var hoy = new Date();
     var f = hoy.getFullYear() + '-' + String(hoy.getMonth() + 1).padStart(2, '0') + '-' + String(hoy.getDate()).padStart(2, '0');
-    return 'Ficha ' + String(nombre).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ' + f + '.pdf';
+    return (prefijo || 'Ficha') + ' ' + String(nombre).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ' + f + '.pdf';
   }
 
   function base64ABytes(b64) {
@@ -402,8 +403,9 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
   }
 
+  // Arma la ficha de UNA persona y devuelve { bytes, avisos } sin descargar.
   // opciones: { campos (los de datos personales), token }
-  async function exportar(p, opciones) {
+  async function generar(p, opciones) {
     opciones = opciones || {};
     var cfg = global.APP_CONFIG || {};
     if (!cfg.PUBLICADORES_API_URL) throw new Error('Falta configurar PUBLICADORES_API_URL en app-config.js');
@@ -488,11 +490,48 @@
       }
     }
 
-    await descargar(bytes, nombreArchivo(p.nombre));
     if (errHist) avisos.push('Historial: ' + errHist);
     if (errDatos) avisos.push('Datos personales: ' + errDatos);
-    return { avisos: avisos };
+    return { bytes: bytes, avisos: avisos };
   }
 
-  global.ExportarPublicador = { exportar: exportar, armarHistorial: armarHistorial, armarAniosServicio: armarAniosServicio, nombreArchivo: nombreArchivo };
+  async function exportar(p, opciones) {
+    var r = await generar(p, opciones);
+    await descargar(r.bytes, nombreArchivo(p.nombre));
+    return { avisos: r.avisos };
+  }
+
+  // Todas las fichas de un grupo en un solo PDF, en el orden de la lista.
+  // De a una persona por vez: cada ficha hace 2 o 3 pedidos al Apps Script
+  // y muchos a la vez lo saturan. Si una ficha falla, sigue con las demás y
+  // lo avisa.
+  // opciones: { campos, token, grupo, alProgreso(hechas, total, nombre) }
+  async function exportarGrupo(personas, opciones) {
+    opciones = opciones || {};
+    if (!personas || !personas.length) throw new Error('No hay personas en el grupo');
+    await cargarScript(LIBS.pdflib);
+    var salida = await global.PDFLib.PDFDocument.create();
+    salida.setTitle('Fichas del grupo ' + (opciones.grupo || ''));
+    var avisos = [], incluidas = 0;
+    for (var i = 0; i < personas.length; i++) {
+      var p = personas[i];
+      if (opciones.alProgreso) opciones.alProgreso(i, personas.length, p.nombre);
+      try {
+        var r = await generar(p, opciones);
+        var ficha = await global.PDFLib.PDFDocument.load(r.bytes);
+        var paginas = await salida.copyPages(ficha, ficha.getPageIndices());
+        paginas.forEach(function (pg) { salida.addPage(pg); });
+        incluidas++;
+        r.avisos.forEach(function (a) { avisos.push(p.nombre + ': ' + a); });
+      } catch (e) {
+        avisos.push(p.nombre + ': no se pudo armar la ficha (' + ((e && e.message) || e) + ')');
+      }
+    }
+    if (opciones.alProgreso) opciones.alProgreso(personas.length, personas.length, '');
+    if (!incluidas) throw new Error(avisos[0] || 'No se pudo armar ninguna ficha');
+    await descargar(await salida.save(), nombreArchivo('grupo ' + (opciones.grupo || ''), 'Fichas'));
+    return { avisos: avisos, incluidas: incluidas };
+  }
+
+  global.ExportarPublicador = { exportar: exportar, exportarGrupo: exportarGrupo, generar: generar, armarHistorial: armarHistorial, armarAniosServicio: armarAniosServicio, nombreArchivo: nombreArchivo };
 })(typeof window !== 'undefined' ? window : globalThis);

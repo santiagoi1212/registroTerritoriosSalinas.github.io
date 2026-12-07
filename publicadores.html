@@ -11,11 +11,11 @@
 <script src="./app-auth.js?v=20261205"></script>
 <script src="./informes-predicacion/estado-actividad.js?v=20261205"></script>
 <script src="./informes-predicacion/informes-cache.js?v=20261205"></script>
-<script src="./app-publicadores.js?v=20261205"></script>
-<script src="./exportar-publicador.js?v=20261207"></script>
+<script src="./app-publicadores.js?v=202612071557"></script>
+<script src="./exportar-publicador.js?v=202612071557"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD" crossorigin="anonymous"></script>
 
-<link rel="stylesheet" href="./publicadores/publicadores.css?v=202612071514">
+<link rel="stylesheet" href="./publicadores/publicadores.css?v=202612071558">
 </head>
 <body>
 <script>
@@ -109,6 +109,14 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
       <div id="stats-contenido"><div class="cargando-inline"><span class="spinner-sm"></span> Cargando…</div></div>
     </div>
 
+    <div id="view-cambios" style="display:none">
+      <div class="toolbar">
+        <input id="cambios-filtro" class="form-input" type="search" placeholder="Filtrar por persona, usuario o acción…" style="flex:1;" autocomplete="off">
+        <button id="btnRefrescarCambios" class="btn-cancel" type="button">Refrescar</button>
+      </div>
+      <div id="cambios-contenido"><div class="cargando-inline"><span class="spinner-sm"></span> Cargando…</div></div>
+    </div>
+
     <div id="view-usuarios" style="display:none">
       <div id="usuarios-gate" class="card" style="max-width:420px;">
         <p class="subtitle" style="margin:0 0 14px;">Esta sección crea/edita/borra cuentas de acceso al portal — confirmá tu contraseña de administrador para continuar.</p>
@@ -188,11 +196,12 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
 
 <!-- El código de esta página está en publicadores/ (en este orden). -->
 <script src="./publicadores/comun.js?v=202612071514"></script>
-<script src="./publicadores/ficha.js?v=202612071514"></script>
+<script src="./publicadores/ficha.js?v=202612071557"></script>
 <script src="./publicadores/estadisticas.js?v=202612071514"></script>
 <script src="./publicadores/grupos.js?v=202612071514"></script>
 <script src="./publicadores/usuarios.js?v=202612071514"></script>
-<script src="./publicadores/inicio.js?v=202612071514"></script>
+<script src="./publicadores/cambios.js?v=1"></script>
+<script src="./publicadores/inicio.js?v=202612071558"></script>
 
 </body>
 </html>

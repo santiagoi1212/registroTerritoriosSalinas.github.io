@@ -178,6 +178,38 @@ async function exportarPdfPersona(p){
   }
 }
 
+// Botón "📄 PDF del grupo" de cada grupo en la tabla (lo dibuja renderTabla
+// de app-publicadores.js si esto está definido): todas las fichas del grupo
+// en un solo PDF. Pregunta antes, porque con mucha gente tarda.
+let pdfGrupoEnCurso = false;
+window.PublicadoresApp.alPdfGrupo = async function (grupo, personas, btn){
+  if (pdfGrupoEnCurso) return;
+  if (!personas.length) return;
+  const seg = Math.max(5, Math.round(personas.length * 3));
+  if (!confirm(`Se va a armar un PDF con las ${personas.length} fichas del grupo ${grupo}` +
+    ` (historial, datos personales y Uso de Datos de cada uno).\n\nPuede tardar cerca de ${seg < 60 ? seg + ' segundos' : Math.round(seg / 60) + ' minutos'}. ¿Seguimos?`)) return;
+  pdfGrupoEnCurso = true;
+  const textoOriginal = btn ? btn.textContent : '';
+  const progreso = (hechas, total) => { if (btn) btn.textContent = `Generando ${Math.min(hechas + 1, total)} de ${total}…`; };
+  if (btn) btn.disabled = true;
+  try {
+    const r = await window.ExportarPublicador.exportarGrupo(personas, {
+      campos: CAMPOS_DATOS_PERSONALES,
+      token: window.PublicadoresApp.tokenApi(),
+      grupo,
+      alProgreso: progreso
+    });
+    if (r.avisos.length) window.showToast(`PDF del grupo ${grupo} generado (${r.incluidas} fichas), con avisos: ` + r.avisos.join(' · '), 'error');
+    else window.showToast(`PDF del grupo ${grupo} generado (${r.incluidas} fichas)`, 'success');
+  } catch (err){
+    console.error('alPdfGrupo', err);
+    window.showToast('No se pudo generar el PDF del grupo: ' + ((err && err.message) || err), 'error');
+  } finally {
+    pdfGrupoEnCurso = false;
+    if (btn && btn.isConnected){ btn.disabled = false; btn.textContent = textoOriginal; }
+  }
+};
+
 async function eliminarPublicadorActual(){
   if (personaAbierta) await eliminarPublicador(personaAbierta);
 }

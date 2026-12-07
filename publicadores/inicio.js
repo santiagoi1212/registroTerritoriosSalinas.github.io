@@ -94,6 +94,7 @@ async function cargarYRenderizar(opciones){
   // "Administradores" no necesita nada de esto (planilla de Publicadores,
   // actividad de Informes de predicación) — solo el gate de contraseña.
   if (vistaActual === 'usuarios'){ initVistaUsuarios(); return; }
+  if (vistaActual === 'cambios'){ cargarCambios(); return; }
 
   if (!cfg.PUBLICADORES_API_URL && !cfg.PUBLICADORES_CSV_URL){
     avisoEl.style.display = 'block';
@@ -187,9 +188,10 @@ const viewEstado = document.getElementById('view-estado');
 const viewGrupos = document.getElementById('view-grupos');
 const viewEstadisticas = document.getElementById('view-estadisticas');
 const viewUsuarios = document.getElementById('view-usuarios');
+const viewCambios = document.getElementById('view-cambios');
 const vistaActual = new URLSearchParams(location.search).get('vista');
 
-[viewEstado, viewGrupos, viewEstadisticas, viewUsuarios].forEach(v => v.style.display = 'none');
+[viewEstado, viewGrupos, viewEstadisticas, viewUsuarios, viewCambios].forEach(v => v.style.display = 'none');
 if (vistaActual === 'grupos'){
   viewGrupos.style.display = 'block';
   document.getElementById('pagina-titulo').textContent = 'Organizar grupos';
@@ -202,6 +204,10 @@ if (vistaActual === 'grupos'){
   viewUsuarios.style.display = 'block';
   document.getElementById('pagina-titulo').textContent = 'Administradores';
   document.getElementById('pagina-subtitulo').textContent = 'Cuentas que pueden iniciar sesión en el portal.';
+} else if (vistaActual === 'cambios'){
+  viewCambios.style.display = 'block';
+  document.getElementById('pagina-titulo').textContent = 'Registro de cambios';
+  document.getElementById('pagina-subtitulo').textContent = 'Quién cambió qué y cuándo: grupos, estados, altas, bajas y documentos.';
 } else {
   viewEstado.style.display = 'block';
 }
@@ -218,12 +224,16 @@ async function refrescarVista(){
   const usuarioActual = String((window.AuthApp && AuthApp.getUsername && AuthApp.getUsername()) || '').trim().toLowerCase();
   const rolAlcanza = vistaActual === 'usuarios'
     ? usuarioActual === 'sinchausti'
-    : ROLES_PERMITIDOS.includes(role);
+    : vistaActual === 'cambios'
+      ? role === 'admin'
+      : ROLES_PERMITIDOS.includes(role);
   const permitido = logged && rolAlcanza;
   document.getElementById('forbidden').style.display = (logged && !permitido) ? 'block' : 'none';
   document.getElementById('forbidden-texto').textContent = vistaActual === 'usuarios'
     ? 'La sección Administradores es solo para el usuario sinchausti.'
-    : 'Esta sección es solo para administración / capitanes.';
+    : vistaActual === 'cambios'
+      ? 'El registro de cambios es solo para el admin.'
+      : 'Esta sección es solo para administración / capitanes.';
   document.getElementById('contenido').style.display  = permitido ? 'block' : 'none';
   ['btnAgregarPublicador', 'btnAgregarPublicadorGrupos'].forEach(id => {
     document.getElementById(id).style.display = esAdmin() ? '' : 'none';
@@ -288,7 +298,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // de un cambio hecho en otra pestaña hasta apretar "Refrescar" a mano.
   if (window.PublicadoresApp && typeof window.PublicadoresApp.suscribirseACambiosDeCache === 'function'){
     window.PublicadoresApp.suscribirseACambiosDeCache((personas) => {
-      if (vistaActual === 'usuarios') return; // esa vista no usa personasCache
+      if (vistaActual === 'usuarios' || vistaActual === 'cambios') return; // esas vistas no usan personasCache
       if (personas){
         personasCache = personas;
         window.PublicadoresApp.renderResumen(document.getElementById('resumen'), personasCache);

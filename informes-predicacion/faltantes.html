@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="es">
+<head>
+<link rel="preconnect" href="https://script.google.com" crossorigin><link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Informes faltantes · Portal Salinas</title>
+<!--
+  Quién no envió el informe de predicación de un mes (por defecto, el
+  anterior) y un botón para recordárselo por WhatsApp. Misma regla que
+  "Informes por grupo" (ver faltantes.js). Solo admin / capitán: el capitán
+  ve su grupo (lo filtran los servidores).
+  Datos: INFORMES_PREDICACION_API_URL ?action=cache (caché compartida) y los
+  celulares de PUBLICADORES_API_URL ?action=telefonos.
+-->
+<script src="../app-config.js?v=20261205"></script>
+<script src="../app-auth.js?v=20261205"></script>
+<script src="./estado-actividad.js?v=20261205"></script>
+<script src="./informes-cache.js?v=20261205"></script>
+<script src="./faltantes.js?v=1"></script>
+<style>
+  :root{
+    --bg:#0b1220; --card:#111a2e; --card-2:#0f1728; --border:#22304a;
+    --text:#e5e7eb; --muted:#94a3b8; --accent:#3b82f6;
+    --good:#22c55e; --warn:#f59e0b; --crit:#ef4444; --wa:#25d366;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light){
+    :root:not([data-theme="dark"]){
+      --bg:#f6f7f9; --card:#ffffff; --card-2:#f8fafc; --border:#e2e8f0;
+      --text:#0f172a; --muted:#64748b; --accent:#2563eb;
+      --good:#16a34a; --warn:#d97706; --crit:#dc2626; --wa:#128c4b;
+      color-scheme: light;
+    }
+  }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .wrap{ max-width:860px; margin:0 auto; padding:28px 16px 48px; }
+  h1{ font-size:22px; margin:0 0 4px; }
+  .sub{ color:var(--muted); margin:0 0 18px; font-size:14px; max-width:760px; }
+  .controles{ display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:14px; }
+  .controles label{ color:var(--muted); font-size:14px; }
+  select{ background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:8px 10px; font:inherit; }
+  .tabs{ display:flex; flex-wrap:wrap; gap:6px; margin-bottom:16px; }
+  .tab{ border:1px solid var(--border); background:var(--card); color:var(--text); border-radius:999px; padding:7px 14px; font:600 14px/1 inherit; font-family:inherit; cursor:pointer; }
+  .tab[aria-pressed="true"]{ background:var(--accent); border-color:var(--accent); color:#fff; }
+  .card{ background:var(--card); border:1px solid var(--border); border-radius:14px; padding:16px; }
+  .card h2{ font-size:17px; margin:0 0 12px; display:flex; align-items:center; gap:8px; }
+  .card h2 .n{ margin-left:auto; font-size:22px; color:var(--warn); font-variant-numeric:tabular-nums; }
+  .persona{ background:var(--card-2); border:1px solid var(--border); border-left:3px solid var(--warn); border-radius:10px; padding:10px 12px; margin-bottom:8px;
+    display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .persona.avisado{ border-left-color:var(--good); }
+  .persona .quien{ flex:1; min-width:180px; }
+  .persona .nombre{ font-weight:600; }
+  .persona .meta{ color:var(--muted); font-size:12.5px; }
+  .btn-wa{ display:inline-flex; align-items:center; gap:6px; background:var(--wa); color:#fff; text-decoration:none; font-weight:600; font-size:14px;
+    border-radius:10px; padding:8px 12px; white-space:nowrap; }
+  .btn-wa:hover{ filter:brightness(1.08); }
+  .avisado .btn-wa{ background:transparent; color:var(--good); border:1px solid var(--good); }
+  .sin-cel{ color:var(--muted); font-size:13px; }
+  .vacio{ color:var(--good); font-weight:600; font-size:14px; padding:6px 0; }
+  .estado-carga{ color:var(--muted); padding:30px 0; text-align:center; }
+  .aviso{ background:rgba(245,158,11,.12); border:1px solid var(--warn); border-radius:12px; padding:10px 14px; margin:0 0 14px; font-size:14px; }
+  .pie{ color:var(--muted); font-size:12.5px; margin-top:18px; }
+  #locked, #forbidden{ display:none; text-align:center; padding:60px 16px; color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="locked">Iniciá sesión desde el portal para ver esta pantalla.</div>
+  <div id="forbidden">Esta pantalla es solo para administradores y capitanes.</div>
+
+  <div id="contenido" style="display:none">
+    <h1>Informes faltantes</h1>
+    <p class="sub">Quiénes todavía no enviaron su informe de predicación del mes, con un botón para recordárselo por WhatsApp
+      (abre el chat con el mensaje escrito: lo mandás vos). No aparecen los inactivos ni los precursores especiales.</p>
+    <div class="controles">
+      <label for="mes">Mes:</label> <select id="mes"></select>
+    </div>
+    <div class="tabs" id="tabs"></div>
+    <div id="aviso-telefonos"></div>
+    <div id="salida"><div class="estado-carga">Cargando…</div></div>
+    <p class="pie" id="pie"></p>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var F = window.InformesFaltantes;
+  var CFG = window.APP_CONFIG || {};
+  var API_INFORMES = CFG.INFORMES_PREDICACION_API_URL || '';
+  var API_PUBLICADORES = CFG.PUBLICADORES_API_URL || '';
+  var URL_FORMULARIO = new URL('../informes/index.html', location.href).href;
+  var datos = null, telefono = function () { return ''; }, errorTelefonos = null;
+  var grupoSel = 'todos', mesSel = F.mesAnterior(new Date());
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  // Quiénes ya recibieron el recordatorio de ese mes (en este navegador),
+  // para no mandarlo dos veces.
+  function claveAvisados() { return 'faltantes_avisados_' + mesSel; }
+  function avisados() { try { return JSON.parse(localStorage.getItem(claveAvisados()) || '{}'); } catch (e) { return {}; } }
+  function marcarAvisado(nombre) {
+    var a = avisados(); a[nombre] = Date.now();
+    try { localStorage.setItem(claveAvisados(), JSON.stringify(a)); } catch (e) {}
+  }
+
+  function reducir(data) {
+    return {
+      generatedAt: data.generatedAt || null,
+      roster: (data.roster || []).map(function (r) { return { grupo: Number(r.grupo), nombre: r.nombre, estado: r.estado || '' }; }),
+      rows: (data.rows || []).map(function (r) { return { nombre: r.nombre, periodKey: Number(r.periodKey), participo: r.participo }; })
+    };
+  }
+
+  function opcionesMes() {
+    var actual = new Date().getFullYear() * 12 + new Date().getMonth();
+    var html = '';
+    for (var pk = actual; pk > actual - 12; pk--) {
+      var t = F.mesTexto(pk);
+      html += '<option value="' + pk + '"' + (pk === mesSel ? ' selected' : '') + '>' + t.charAt(0).toUpperCase() + t.slice(1) + '</option>';
+    }
+    document.getElementById('mes').innerHTML = html;
+  }
+
+  function tarjeta(p, yaAvisado) {
+    var cel = telefono(p.nombre);
+    var link = F.linkWhatsApp(cel, F.mensaje(p.nombre, mesSel, URL_FORMULARIO));
+    var accion = link
+      ? '<a class="btn-wa" href="' + esc(link) + '" target="_blank" rel="noopener" data-nombre="' + esc(p.nombre) + '">' +
+          (yaAvisado ? '✓ Avisado · reenviar' : '💬 WhatsApp') + '</a>'
+      : '<span class="sin-cel">' + (cel ? 'Celular no válido: ' + esc(cel) : 'Sin celular cargado') + '</span>';
+    return '<div class="persona' + (yaAvisado ? ' avisado' : '') + '">' +
+      '<div class="quien"><div class="nombre">' + esc(p.nombre) + '</div>' +
+      '<div class="meta">Grupo ' + esc(p.grupo) + (p.estado ? ' · ' + esc(p.estado) : '') + (cel ? ' · ' + esc(cel) : '') + '</div></div>' +
+      accion + '</div>';
+  }
+
+  function pintar() {
+    var limpio = window.EstadoActividad.sinInactivos({ roster: datos.roster, rows: datos.rows });
+    var todos = F.faltantes(limpio.roster, datos.rows, mesSel);
+    var grupos = Array.from(new Set(datos.roster.map(function (r) { return r.grupo; }).filter(function (g) { return !isNaN(g); })))
+      .sort(function (a, b) { return a - b; });
+    if (grupoSel !== 'todos' && grupos.indexOf(grupoSel) === -1) grupoSel = 'todos';
+    var lista = todos.filter(function (p) { return grupoSel === 'todos' || p.grupo === grupoSel; });
+    var ya = avisados();
+
+    document.getElementById('tabs').innerHTML = grupos.length > 1
+      ? '<button class="tab" data-grupo="todos" aria-pressed="' + (grupoSel === 'todos') + '">Todos (' + todos.length + ')</button>' +
+        grupos.map(function (g) {
+          var n = todos.filter(function (p) { return p.grupo === g; }).length;
+          return '<button class="tab" data-grupo="' + g + '" aria-pressed="' + (grupoSel === g) + '">Grupo ' + g + ' (' + n + ')</button>';
+        }).join('')
+      : '';
+
+    document.getElementById('aviso-telefonos').innerHTML = errorTelefonos
+      ? '<div class="aviso">No se pudieron traer los celulares (' + esc(errorTelefonos) + '): la lista se ve igual, sin botón de WhatsApp.</div>'
+      : '';
+
+    var conCel = lista.filter(function (p) { return F.numeroWhatsApp(telefono(p.nombre)); }).length;
+    document.getElementById('salida').innerHTML = '<section class="card"><h2>📋 Faltan informar ' + esc(F.mesTexto(mesSel)) +
+      ' <span class="n">' + lista.length + '</span></h2>' +
+      (lista.length ? lista.map(function (p) { return tarjeta(p, !!ya[p.nombre]); }).join('') : '<div class="vacio">✅ Ya informaron todos.</div>') +
+      '</section>';
+
+    var pie = lista.length ? conCel + ' de ' + lista.length + ' con celular cargado (en Datos personales). ' : '';
+    if (datos.generatedAt) {
+      var d = new Date(datos.generatedAt);
+      pie += 'Informes al ' + d.toLocaleDateString('es-UY') + ' ' + d.toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit', hour12: false }) + '.';
+    }
+    document.getElementById('pie').textContent = pie;
+  }
+
+  document.addEventListener('click', function (e) {
+    var wa = e.target.closest('.btn-wa');
+    if (wa) { marcarAvisado(wa.getAttribute('data-nombre')); setTimeout(pintar, 300); return; }
+    var b = e.target.closest('[data-grupo]');
+    if (!b || !datos) return;
+    var g = b.getAttribute('data-grupo');
+    grupoSel = g === 'todos' ? 'todos' : Number(g);
+    pintar();
+  });
+  document.getElementById('mes').addEventListener('change', function (e) { mesSel = Number(e.target.value); if (datos) pintar(); });
+
+  function traerTelefonos() {
+    var token = (window.AuthApp && AuthApp.getApiToken && AuthApp.getApiToken()) || '';
+    return fetch(API_PUBLICADORES + '?action=telefonos&token=' + encodeURIComponent(token) + '&t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || d.status !== 'ok') {
+          var msg = (d && (d.message || d.error)) || 'error';
+          throw new Error(/no reconocida/i.test(msg) ? 'falta publicar la versión nueva del Apps Script de Publicadores' : msg);
+        }
+        telefono = F.indiceTelefonos(d.telefonos);
+      });
+  }
+
+  // ---- Gate: solo admin / capitán ----
+  function puedeVer() {
+    var logged = !!(window.AuthApp && AuthApp.isLogged && AuthApp.isLogged());
+    var role = String((window.AuthApp && AuthApp.getRole && AuthApp.getRole()) || '').toLowerCase();
+    document.getElementById('locked').style.display = logged ? 'none' : 'block';
+    var ok = logged && ['admin', 'capitan'].indexOf(role) !== -1;
+    document.getElementById('forbidden').style.display = (logged && !ok) ? 'block' : 'none';
+    document.getElementById('contenido').style.display = ok ? 'block' : 'none';
+    return ok;
+  }
+
+  document.addEventListener('DOMContentLoaded', async function () {
+    if (window.AuthApp && AuthApp.onChange) AuthApp.onChange(puedeVer);
+    if (window.AuthApp && AuthApp.restore) { try { await AuthApp.restore(); } catch (e) {} }
+    if (!puedeVer()) return;
+    opcionesMes();
+    if (!API_INFORMES) {
+      document.getElementById('salida').innerHTML = '<div class="estado-carga">Falta configurar INFORMES_PREDICACION_API_URL en app-config.js.</div>';
+      return;
+    }
+    var tel = traerTelefonos().catch(function (err) { errorTelefonos = (err && err.message) || String(err); });
+    try {
+      datos = reducir(await window.InformesCache.obtener(API_INFORMES, { alActualizar: function (n) { datos = reducir(n); pintar(); } }));
+      if (!datos.roster.length) {
+        document.getElementById('salida').innerHTML = '<div class="estado-carga">' + window.InformesCache.AVISO_SIN_GRUPO + '</div>';
+        return;
+      }
+      await tel;
+      pintar();
+    } catch (err) {
+      console.error(err);
+      if (!datos) document.getElementById('salida').innerHTML = '<div class="estado-carga">' + window.InformesCache.mensajeError(err) + '</div>';
+    }
+  });
+})();
+</script>
+</body>
+</html>

@@ -274,3 +274,11 @@
   }
   .radio-opt-dp input{ display:none; }
   .radio-opt-dp.selected{ border-color:var(--accent); color:#93c5fd; background:rgba(37,99,235,.12); }
+  .btn-pdf-grupo{ margin-left:auto; font-size:12px; font-weight:600; padding:4px 10px; border-radius:8px; border:1px solid var(--border, #334155); background:transparent; color:inherit; cursor:pointer; }
+  .btn-pdf-grupo:hover{ background:rgba(37,99,235,.15); }
+  .btn-pdf-grupo:disabled{ opacity:.7; cursor:progress; }
+
+/* Registro de cambios (publicadores/cambios.js) */
+.tabla-scroll{ overflow-x:auto; }
+.tabla-cambios td{ padding:8px 12px; border-top:1px solid var(--border, #22304a); vertical-align:top; font-size:13.5px; }
+.tabla-cambios td.nowrap{ white-space:nowrap; }

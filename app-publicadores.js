@@ -554,8 +554,16 @@
     `;
   }
 
+  // Texto de la planilla (nombres, notas) antes de meterlo en innerHTML.
+  function escHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  // Si la página define PublicadoresApp.alPdfGrupo(grupo, personas), cada
+  // grupo muestra un botón "PDF del grupo" (publicadores.html).
   function renderTabla(el, personas, filtro, onClickPersona) {
     const f = normalizeName(filtro || "");
+    const pdfGrupo = window.PublicadoresApp && window.PublicadoresApp.alPdfGrupo;
     const porGrupo = new Map();
     personas.forEach((p, idx) => {
       if (f && !normalizeName(p.nombre).includes(f)) return;
@@ -577,10 +585,10 @@
 
     el.innerHTML = grupos.map(g => {
       const filas = porGrupo.get(g).map(p => {
-        const estadoTxt = (p.estado && p.estado.length) ? ` <span class="estado-tag">(${p.estado.join(", ")})</span>` : "";
+        const estadoTxt = (p.estado && p.estado.length) ? ` <span class="estado-tag">(${escHtml(p.estado.join(", "))})</span>` : "";
         return `
         <tr class="fila-persona" data-idx="${p.__idx}" tabindex="0" role="button" aria-haspopup="dialog">
-          <td>${p.nombre}${alertaActividadHtml(p.actividad)}${estadoTxt}${p.notas ? `<div class="notas">${p.notas}</div>` : ""}</td>
+          <td>${escHtml(p.nombre)}${alertaActividadHtml(p.actividad)}${estadoTxt}${p.notas ? `<div class="notas">${escHtml(p.notas)}</div>` : ""}</td>
           <td>${badge(p.dpa, p.linkDpa)}${alertaDpaHtml(p.alertaDPA)}</td>
           <td>${badgeUsoDatos(p)}</td>
           <td>${badge(p.datosPersonales, "", "Sí", "Pendiente")}${p.datosPersonalesFecha ? `<div class="notas">${p.datosPersonalesFecha}</div>` : ""}</td>
@@ -591,8 +599,9 @@
       const colapsado = gruposColapsadosTabla.has(String(g));
       return `
         <section class="grupo-block ${colapsado ? "colapsado" : ""}">
-          <h2 class="grupo-toggle" data-grupo="${g}" tabindex="0" role="button" aria-expanded="${!colapsado}">
-            <span class="grupo-toggle-caret">${colapsado ? "▸" : "▾"}</span> Grupo ${g}
+          <h2 class="grupo-toggle" data-grupo="${escHtml(g)}" tabindex="0" role="button" aria-expanded="${!colapsado}">
+            <span class="grupo-toggle-caret">${colapsado ? "▸" : "▾"}</span> Grupo ${escHtml(g)}
+            ${pdfGrupo && g !== "Sin grupo" ? `<button type="button" class="btn-pdf-grupo" data-grupo="${escHtml(g)}" title="Todas las fichas del grupo ${escHtml(g)} en un solo PDF">📄 PDF del grupo</button>` : ""}
           </h2>
           <div class="tabla-wrap">
             <table>
@@ -605,6 +614,15 @@
         </section>
       `;
     }).join("");
+
+    el.querySelectorAll(".btn-pdf-grupo").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation(); // no colapsar el grupo
+        const g = btn.dataset.grupo;
+        pdfGrupo(g, personas.filter(p => String(p.grupo || "") === g), btn);
+      });
+      btn.addEventListener("keydown", (e) => e.stopPropagation());
+    });
 
     el.querySelectorAll(".grupo-toggle").forEach(h2 => {
       const toggle = () => {
