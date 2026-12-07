@@ -1075,13 +1075,18 @@ function obtenerDocumentoUsoDatos_(nombre) {
   };
 }
 
-// Ejecutar UNA vez desde el editor (Ejecutar > autorizarDrive) si el PDF de
-// la ficha dice "No tienes permiso para llamar a DriveApp.getFileById":
-// Google pide el permiso de Drive para el proyecto y, después de publicar
-// una versión nueva, la aplicación web ya puede leer los documentos.
+// Ejecutar UNA vez desde el editor (Ejecutar > autorizarDrive) si subir un
+// documento o el PDF de la ficha dicen "No tienes permiso para llamar a
+// DriveApp...": Google pide el permiso de Drive para el proyecto y, después
+// de publicar una versión nueva, la aplicación web ya puede leer y subir
+// documentos. Crea y borra un archivo de prueba para exigir el permiso
+// COMPLETO (ver, editar y crear), no solo el de ver: con el permiso a medias
+// leer anda pero subir falla (DriveApp.Folder.createFile).
 function autorizarDrive() {
   const carpeta = DriveApp.getFolderById(CARPETA_PUBLICADORES_ID);
-  Logger.log("Drive autorizado. Carpeta de documentos: " + carpeta.getName());
+  const prueba = carpeta.createFile("prueba-permiso-drive.txt", "Se borra sola.");
+  prueba.setTrashed(true);
+  Logger.log("Drive autorizado (ver y crear). Carpeta de documentos: " + carpeta.getName());
 }
 
 function obtenerDatosPersonalesDePersona_(nombre) {
