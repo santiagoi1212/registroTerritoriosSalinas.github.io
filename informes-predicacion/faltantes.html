@@ -95,6 +95,14 @@
   var datos = null, telefono = function () { return ''; }, errorTelefonos = null;
   var grupoSel = 'todos', mesSel = F.mesAnterior(new Date());
 
+  // Prueba: solo para este usuario aparece su propia tarjeta arriba de todo
+  // (haya informado o no), para mandarse el WhatsApp y ver cómo llega. No
+  // cuenta como "avisado".
+  var PRUEBA = { usuario: 'sinchausti', nombre: 'Santiago Inchausti' };
+  function esUsuarioPrueba() {
+    return String((window.AuthApp && AuthApp.getUsername && AuthApp.getUsername()) || '').trim().toLowerCase() === PRUEBA.usuario;
+  }
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -128,12 +136,12 @@
     document.getElementById('mes').innerHTML = html;
   }
 
-  function tarjeta(p, yaAvisado) {
+  function tarjeta(p, yaAvisado, prueba) {
     var cel = telefono(p.nombre);
     var link = F.linkWhatsApp(cel, F.mensaje(p.nombre, mesSel, URL_FORMULARIO));
     var accion = link
-      ? '<a class="btn-wa" href="' + esc(link) + '" target="_blank" rel="noopener" data-nombre="' + esc(p.nombre) + '">' +
-          (yaAvisado ? '✓ Avisado · reenviar' : '💬 WhatsApp') + '</a>'
+      ? '<a class="btn-wa" href="' + esc(link) + '" target="_blank" rel="noopener" data-nombre="' + esc(p.nombre) + '"' + (prueba ? ' data-prueba="1"' : '') + '>' +
+          (prueba ? '💬 Enviarme la prueba' : yaAvisado ? '✓ Avisado · reenviar' : '💬 WhatsApp') + '</a>'
       : '<span class="sin-cel">' + (cel ? 'Celular no válido: ' + esc(cel) : 'Sin celular cargado') + '</span>';
     return '<div class="persona' + (yaAvisado ? ' avisado' : '') + '">' +
       '<div class="quien"><div class="nombre">' + esc(p.nombre) + '</div>' +
@@ -163,7 +171,13 @@
       : '';
 
     var conCel = lista.filter(function (p) { return F.numeroWhatsApp(telefono(p.nombre)); }).length;
-    document.getElementById('salida').innerHTML = '<section class="card"><h2>📋 Faltan informar ' + esc(F.mesTexto(mesSel)) +
+    var enLista = F.indiceTelefonos(datos.roster.map(function (r) { return { nombre: r.nombre, celular: String(r.grupo) }; }));
+    var yo = esUsuarioPrueba() ? { grupo: enLista(PRUEBA.nombre) || '—', nombre: PRUEBA.nombre, estado: '' } : null;
+    var prueba = yo
+      ? '<section class="card"><h2>🧪 Prueba (solo la ves vos)</h2>' + tarjeta({ grupo: yo.grupo, nombre: yo.nombre, estado: '' }, false, true) + '</section>'
+      : '';
+
+    document.getElementById('salida').innerHTML = prueba + '<section class="card"><h2>📋 Faltan informar ' + esc(F.mesTexto(mesSel)) +
       ' <span class="n">' + lista.length + '</span></h2>' +
       (lista.length ? lista.map(function (p) { return tarjeta(p, !!ya[p.nombre]); }).join('') : '<div class="vacio">✅ Ya informaron todos.</div>') +
       '</section>';
@@ -178,7 +192,7 @@
 
   document.addEventListener('click', function (e) {
     var wa = e.target.closest('.btn-wa');
-    if (wa) { marcarAvisado(wa.getAttribute('data-nombre')); setTimeout(pintar, 300); return; }
+    if (wa) { if (!wa.hasAttribute('data-prueba')) { marcarAvisado(wa.getAttribute('data-nombre')); setTimeout(pintar, 300); } return; }
     var b = e.target.closest('[data-grupo]');
     if (!b || !datos) return;
     var g = b.getAttribute('data-grupo');
