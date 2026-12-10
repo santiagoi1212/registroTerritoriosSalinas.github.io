@@ -183,6 +183,15 @@ function invalidarCacheDetalle_() {
   } catch (err) {}
 }
 
+// Para correr A MANO desde el editor (elegir "limpiarCache" > Ejecutar)
+// después de editar la planilla directamente: así el sitio ve el cambio ya,
+// sin esperar la hora de CACHE_SEGUNDOS_DETALLE. La caché es del proyecto,
+// así que sirve aunque la implementación del sitio sea una versión anterior.
+function limpiarCache() {
+  invalidarCacheDetalle_();
+  Logger.log("Caché de publicadores borrada.");
+}
+
 // ===================================================================
 // Sesión: token firmado que emite el login (google-apps-script-auth.js)
 //
