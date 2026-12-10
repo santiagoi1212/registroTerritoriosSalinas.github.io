@@ -89,6 +89,49 @@ test("datos personales abiertos: el resto de Publicadores sigue pidiendo sesión
   });
 });
 
+// Persona 1: Uso de Datos "Si"; 2: vacío (sin cargar); 3: "No" (no autorizó).
+function publicadoresConUsoDatos() {
+  const filas = publicadores(3);
+  filas[2][7] = "";
+  filas[3][7] = "No";
+  return filas;
+}
+
+test("requisito Uso de Datos: por defecto no se exige, salvo a quien dijo que No", () => {
+  const { get, postCon } = preparar({ publicadores: publicadoresConUsoDatos() });
+  assert.equal(get("configDatosPersonales", { token: undefined }).requiereUsoDatos, false);
+  assert.equal(get("listaDatosPersonales", { token: undefined }).requiereUsoDatos, false);
+  assert.equal(postCon(null, { action: "guardarDatosPersonales", nombre: "Persona Numero 1", direccion: "x" }).ok, true);
+  assert.equal(postCon(null, { action: "guardarDatosPersonales", nombre: "Persona Numero 2", direccion: "x" }).ok, true);
+  const no = postCon(null, { action: "guardarDatosPersonales", nombre: "Persona Numero 3", direccion: "x" });
+  assert.equal(no.ok, false);
+  assert.match(no.error, /no autorizaste/);
+});
+
+test("requisito Uso de Datos: con REQUIERE_USO_DATOS = si, sin Uso de Datos no se guarda", () => {
+  const { get, postCon } = preparar({
+    publicadores: publicadoresConUsoDatos(),
+    propiedades: Object.assign({}, PROPIEDADES_PRUEBA, { REQUIERE_USO_DATOS: "si" }),
+  });
+  assert.equal(get("configDatosPersonales", { token: undefined }).requiereUsoDatos, true);
+  assert.equal(postCon(null, { action: "guardarDatosPersonales", nombre: "Persona Numero 1", direccion: "x" }).ok, true);
+  const sin = postCon(null, { action: "guardarDatosPersonales", nombre: "Persona Numero 2", direccion: "x" });
+  assert.equal(sin.ok, false);
+  assert.match(sin.error, /Todavía no tenés el Uso de Datos/);
+});
+
+test("requisito Uso de Datos: activar/desactivar desde el editor cambia la propiedad", () => {
+  const entorno = crearEntorno({ [ID_PLANILLA]: { Publicadores: publicadores(3), Respuestas: respuestas(6, 3) } },
+    { propiedades: PROPIEDADES_PRUEBA });
+  const gas = cargarScript(ARCHIVO, entorno, ["doGet", "activarRequisitoUsoDatos", "desactivarRequisitoUsoDatos"]);
+  const config = () => leerRespuesta(gas.doGet({ parameter: { action: "configDatosPersonales" } })).requiereUsoDatos;
+  assert.equal(config(), false);
+  gas.activarRequisitoUsoDatos();
+  assert.equal(config(), true);
+  gas.desactivarRequisitoUsoDatos();
+  assert.equal(config(), false);
+});
+
 test("datos personales con sesión: la lista pública también pide sesión", () => {
   const { get } = preparar({ datosConSesion: true });
   assert.equal(get("listaDatosPersonales", { token: undefined }).codigo, "sin_sesion");

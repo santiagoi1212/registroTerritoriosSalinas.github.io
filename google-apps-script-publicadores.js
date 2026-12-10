@@ -603,7 +603,11 @@ function doGet(e) {
       const lista = obtenerPublicadoresDetalleConCache_().map(p => ({
         Grupo: p.Grupo, Nombre: p.Nombre, UsoDatos: p.UsoDatos,
       }));
-      return respuesta({ status: "ok", publicadores: lista });
+      return respuesta({ status: "ok", publicadores: lista, requiereUsoDatos: requiereUsoDatos_() });
+    }
+    if (e.parameter.action === "configDatosPersonales") {
+      // Público y sin datos: solo si el formulario exige el Uso de Datos.
+      return respuesta({ status: "ok", requiereUsoDatos: requiereUsoDatos_() });
     }
     if (e.parameter.action === "datosPersonales") {
       // Datos de salud, dirección y teléfonos. Con DATOS_PERSONALES_REQUIERE_SESION
@@ -1078,10 +1082,11 @@ function borrarDocumento(data) {
 // Reemplaza al Google Form: las respuestas se guardan en la hoja
 // "DatosPersonales" de esta misma planilla, una fila por persona (si la
 // persona ya había enviado el formulario antes, se actualiza su fila en
-// vez de duplicarla). Solo se acepta el envío si esa persona ya tiene el
-// Uso de Datos cargado y aprobado (columna UsoDatos = "Si") con su link
-// (LinkAutorizacion) — se vuelve a validar acá aunque el front ya lo
-// chequee, por si alguien llama a la API directo.
+// vez de duplicarla). Si REQUIERE_USO_DATOS está activo (ver
+// requiereUsoDatos_), solo se acepta el envío si esa persona ya tiene el
+// Uso de Datos cargado y aprobado (columna UsoDatos = "Si") — se vuelve a
+// validar acá aunque el front ya lo chequee, por si alguien llama a la API
+// directo.
 // ===================================================================
 function verificarUsoDatosListo_(nombre) {
   const sheet = getPublicadoresSheet_();
@@ -1139,13 +1144,39 @@ function guardarFilaDatosPersonales_(nombre, data) {
   }
 }
 
+// ¿Hace falta el Uso de Datos aprobado para llenar los datos personales?
+// Se decide con la propiedad del script REQUIERE_USO_DATOS ("si" = se exige;
+// sin cargar o cualquier otro valor = no). Se cambia sin volver a publicar:
+// correr activarRequisitoUsoDatos / desactivarRequisitoUsoDatos desde el
+// editor, o editarla en Configuración del proyecto > Propiedades del script.
+// Aun sin requisito, quien figura con "No" (no autorizó) sigue bloqueado.
+const PROP_REQUIERE_USO_DATOS = "REQUIERE_USO_DATOS";
+
+function requiereUsoDatos_() {
+  const v = PropertiesService.getScriptProperties().getProperty(PROP_REQUIERE_USO_DATOS);
+  return /^s[ií]$/i.test(String(v || "").trim());
+}
+
+function activarRequisitoUsoDatos() {
+  PropertiesService.getScriptProperties().setProperty(PROP_REQUIERE_USO_DATOS, "si");
+  Logger.log("Ahora hace falta el Uso de Datos aprobado para llenar los datos personales.");
+}
+
+function desactivarRequisitoUsoDatos() {
+  PropertiesService.getScriptProperties().setProperty(PROP_REQUIERE_USO_DATOS, "no");
+  Logger.log("Ya no hace falta el Uso de Datos para llenar los datos personales (salvo quien figura con \"No\").");
+}
+
 function guardarDatosPersonales(data) {
   const nombre = data.nombre;
   if (!nombre) return { ok: false, error: "Falta el nombre" };
 
   const estado = verificarUsoDatosListo_(nombre);
   if (!estado.ok) return estado;
-  if (!estado.listo) {
+  if (/^no\b/.test(estado.usoDatos)) {
+    return { ok: false, error: "Figura que no autorizaste el Uso de Datos, así que no se pueden cargar datos personales. Si querés cambiarlo, hablá con tu capitán/admin." };
+  }
+  if (!estado.listo && requiereUsoDatos_()) {
     return { ok: false, error: "Todavía no tenés el Uso de Datos cargado y aprobado. Pedile a tu capitán/admin que lo suba primero en Publicadores." };
   }
 

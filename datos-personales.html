@@ -250,6 +250,33 @@ const sesionActual = (window.AuthApp && AuthApp.getSesionGuardada && AuthApp.get
 const SIN_SESION = !(window.PublicadoresApp && window.PublicadoresApp.tokenApi());
 const ELIGE_CUALQUIERA = SIN_SESION || ['admin', 'capitan'].includes(String(sesionActual.role || '').toLowerCase());
 
+// ¿Hace falta el Uso de Datos aprobado? Lo decide el Apps Script (propiedad
+// REQUIERE_USO_DATOS, ver requiereUsoDatos_ allá). Mientras no responde se
+// asume que no; el servidor igual lo vuelve a validar al guardar.
+let requiereUsoDatos = false;
+const configCargada = (async () => {
+  try {
+    const cfg = window.APP_CONFIG || {};
+    if (!cfg.PUBLICADORES_API_URL) return;
+    const res = await fetch(cfg.PUBLICADORES_API_URL + '?action=configDatosPersonales&t=' + Date.now(), { cache: 'no-store' });
+    const data = await res.json();
+    if (data && data.status === 'ok') requiereUsoDatos = data.requiereUsoDatos === true;
+  } catch (err){
+    console.warn('No se pudo leer si el Uso de Datos es obligatorio:', err);
+  }
+})();
+
+// Puede completar el formulario: nunca si dijo que No; si no, depende del requisito.
+function habilitada(p){
+  if (!p || p.usoDatosNo) return false;
+  return p.usoDatos || !requiereUsoDatos;
+}
+
+// Comienzo de los mensajes cuando el formulario está habilitado.
+function prefijoListo(p){
+  return p && p.usoDatos ? '✔ Uso de Datos al día. ' : '';
+}
+
 // Lista mínima (grupo, nombre, Uso de Datos) que el Apps Script da sin sesión.
 async function cargarListaSinSesion(){
   const cfg = window.APP_CONFIG || {};
@@ -321,6 +348,7 @@ async function cargarPersonas(){
     return;
   }
   aviso.style.display = 'none';
+  await configCargada; // antes de preseleccionar a alguien (ya se pidió en paralelo)
 
   if (SIN_SESION){
     try {
@@ -393,7 +421,7 @@ function aplicarPersonas(personas){
   if (!nueva) return;
   selNombre.value = nombreElegido;
 
-  if (anterior && anterior.usoDatos && nueva.usoDatos){
+  if (habilitada(anterior) && habilitada(nueva)){
     // Sigue habilitada: se deja el formulario tal cual (con lo que ya se
     // escribió o se rellenó) y se restaura el mensaje.
     Object.assign(anterior, nueva);
@@ -474,21 +502,20 @@ function actualizarSegunPersona(){
     return;
   }
 
-  const listo = !!personaSeleccionada.usoDatos;
-  if (!listo && personaSeleccionada.usoDatosNo){
+  if (personaSeleccionada.usoDatosNo){
     estadoNombre.textContent = 'Figura que no autorizaste el Uso de Datos, así que no se pueden cargar datos personales. Si querés cambiarlo, hablá con tu capitán/admin.';
     estadoNombre.className = 'estado-msg bloqueado';
     formDatos.style.display = 'none';
     return;
   }
-  if (!listo){
+  if (!habilitada(personaSeleccionada)){
     estadoNombre.textContent = 'Todavía no tenés el Uso de Datos aprobado. Pedile a tu capitán/admin que lo confirme primero en la sección de Publicadores, y después volvé a esta página.';
     estadoNombre.className = 'estado-msg bloqueado';
     formDatos.style.display = 'none';
     return;
   }
 
-  estadoNombre.textContent = '✔ Uso de Datos al día. Ya podés completar tus datos personales.';
+  estadoNombre.textContent = prefijoListo(personaSeleccionada) + 'Ya podés completar tus datos personales.';
   estadoNombre.className = 'estado-msg listo';
   limpiarFormulario();
   document.getElementById('f-nombre').value = personaSeleccionada.nombre;
@@ -513,7 +540,7 @@ async function rellenarConDatosPrevios(persona){
   const cfg = window.APP_CONFIG || {};
   if (!cfg.PUBLICADORES_API_URL) return;
 
-  estadoNombre.textContent = '✔ Uso de Datos al día. Buscando datos cargados anteriormente…';
+  estadoNombre.textContent = prefijoListo(persona) + 'Buscando datos cargados anteriormente…';
   btnEnviar.disabled = true;
   try {
     const res = await fetch(cfg.PUBLICADORES_API_URL + '?action=datosPersonales&nombre=' + encodeURIComponent(persona.nombre) + '&token=' + encodeURIComponent(window.PublicadoresApp.tokenApi()) + '&t=' + Date.now(), { cache: 'no-store' });
@@ -523,7 +550,7 @@ async function rellenarConDatosPrevios(persona){
 
     const datos = data.datos;
     if (!datos){
-      estadoNombre.textContent = '✔ Uso de Datos al día. Ya podés completar tus datos personales.';
+      estadoNombre.textContent = prefijoListo(persona) + 'Ya podés completar tus datos personales.';
       return;
     }
 
@@ -540,7 +567,7 @@ async function rellenarConDatosPrevios(persona){
   } catch (err){
     console.error(err);
     if (personaSeleccionada === persona){
-      estadoNombre.textContent = '✔ Uso de Datos al día. (No se pudieron traer los datos anteriores; podés completarlos de nuevo.)';
+      estadoNombre.textContent = prefijoListo(persona) + '(No se pudieron traer los datos anteriores; podés completarlos de nuevo.)';
     }
   } finally {
     if (personaSeleccionada === persona) btnEnviar.disabled = false;
