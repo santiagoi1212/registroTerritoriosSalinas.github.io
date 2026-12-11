@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="es">
+<head>
+<link rel="preconnect" href="https://script.google.com" crossorigin><link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Votación día de Reunión del fin de semana · Congregación Salinas</title>
+<!--
+  Página PÚBLICA (no pide iniciar sesión). Cada uno elige su grupo y su
+  nombre de la lista y vota Sábado 19.30 o Domingo 10.00. Un solo voto por
+  persona (lo controla el backend). Esta página NO muestra el conteo: eso
+  está en resultados.html, que solo ve sinchausti con su sesión.
+  Backend: votacion-atalaya/apps-script/Code.gs (?v=reunion), URL en
+  VOTACION_REUNION_API_URL. Lista de grupos/nombres: PUBLICADORES_API_URL
+  ?action=publicadores (la misma que el formulario de informes).
+-->
+<script src="../app-config.js?v=202612102238"></script>
+<link rel="stylesheet" href="estilo.css?v=1">
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <a href="../index.html">← Volver al portal</a>
+    <a href="resultados.html" id="link-resultados" hidden>Ver resultados →</a>
+  </div>
+  <h1>🗳️ Votación día de Reunión del fin de semana</h1>
+  <p class="sub">Congregación Salinas · Elegí qué día y horario preferís para la reunión del fin de semana.</p>
+
+  <div class="card" id="form-card">
+    <div class="campo">
+      <label class="lbl" for="grupo">Grupo</label>
+      <select id="grupo" class="inp"><option value="">Cargando…</option></select>
+    </div>
+    <div class="campo">
+      <label class="lbl" for="nombre">Nombre y apellido</label>
+      <select id="nombre" class="inp" disabled><option value="">Elegí primero el grupo</option></select>
+    </div>
+
+    <label class="lbl">Día de Reunión del fin de semana</label>
+    <p class="hint">Tocá la opción que preferís. Una vez enviado, el voto no se puede cambiar.</p>
+    <div class="opciones" id="opciones">
+      <button type="button" class="op" data-voto="Sábado 19.30" aria-pressed="false"><span class="dia">Sábado</span><span class="hora">19.30 h</span></button>
+      <button type="button" class="op" data-voto="Domingo 10.00" aria-pressed="false"><span class="dia">Domingo</span><span class="hora">10.00 h</span></button>
+    </div>
+
+    <div class="acciones">
+      <button class="btn btn-primary" id="btnVotar" type="button" disabled>Enviar voto</button>
+    </div>
+    <div class="msg" id="msg" role="status"></div>
+  </div>
+
+  <div class="card gracias" id="gracias" hidden>
+    <div class="ico">✅</div>
+    <h2 id="gracias-titulo">¡Gracias!</h2>
+    <p id="gracias-texto">Tu voto quedó registrado.</p>
+    <div class="acciones" style="justify-content:center">
+      <button class="btn" id="btnOtro" type="button">Votar por otra persona de la familia</button>
+    </div>
+  </div>
+</div>
+
+<script src="../app-auth.js?v=20261205"></script>
+<script>
+const API = (window.APP_CONFIG && window.APP_CONFIG.VOTACION_REUNION_API_URL) || '';
+const PADRON = (window.APP_CONFIG && window.APP_CONFIG.PUBLICADORES_API_URL) || '';
+// Misma caché que el formulario de informes (informes/script.js): la lista
+// tarda en cargar y casi no cambia.
+const CACHE_KEY = 'salinas_informe_publicadores_cache_v1';
+const CACHE_TTL = 30 * 60 * 1000;
+const VOTADOS_KEY = 'salinas_votacion_reunion_votados_v1';
+
+const $ = id => document.getElementById(id);
+let porGrupo = {};      // grupo -> [nombres]
+let voto = '';
+let enviando = false;
+let abierta = true;
+let habilitada = false;
+
+// Si la sesión guardada es de sinchausti, mostrar el acceso a resultados
+// (la protección de verdad está en el backend).
+try {
+  const s = window.AuthApp && AuthApp.getSesionGuardada && AuthApp.getSesionGuardada();
+  if (s && String(s.username || '').toLowerCase() === 'sinchausti') $('link-resultados').hidden = false;
+} catch (e) {}
+
+const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+function votadosEnEsteEquipo(){
+  try { return JSON.parse(localStorage.getItem(VOTADOS_KEY) || '[]'); } catch (e) { return []; }
+}
+function marcarVotado(nombre){
+  try { const l = votadosEnEsteEquipo(); l.push(norm(nombre)); localStorage.setItem(VOTADOS_KEY, JSON.stringify(l)); } catch (e) {}
+}
+
+function mensaje(txt, tipo){
+  const m = $('msg'); m.textContent = txt; m.className = 'msg' + (txt ? ' ' + tipo : '');
+}
+
+function render(){
+  document.querySelectorAll('.op').forEach(b => {
+    const sel = b.dataset.voto === voto;
+    b.classList.toggle('sel', sel);
+    b.setAttribute('aria-pressed', sel);
+    b.disabled = !abierta;
+  });
+  $('btnVotar').disabled = enviando || !abierta || !habilitada || !$('grupo').value || !$('nombre').value || !voto;
+}
+
+function llenarGrupos(){
+  const grupos = Object.keys(porGrupo).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const actual = $('grupo').value;
+  $('grupo').innerHTML = '<option value="">Elegí tu grupo</option>' +
+    grupos.map(g => `<option value="${esc(g)}">Grupo ${esc(g)}</option>`).join('');
+  if (actual && porGrupo[actual]) $('grupo').value = actual;
+}
+
+function llenarNombres(){
+  const g = $('grupo').value;
+  const sel = $('nombre');
+  if (!g){ sel.innerHTML = '<option value="">Elegí primero el grupo</option>'; sel.disabled = true; return; }
+  const votados = votadosEnEsteEquipo();
+  const nombres = (porGrupo[g] || []).slice().sort((a, b) => a.localeCompare(b, 'es'));
+  sel.innerHTML = '<option value="">Elegí tu nombre</option>' + nombres.map(n => {
+    const ya = votados.includes(norm(n));
+    return `<option value="${esc(n)}"${ya ? ' disabled' : ''}>${esc(n)}${ya ? ' (ya votó)' : ''}</option>`;
+  }).join('');
+  sel.disabled = false;
+}
+
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function agrupar(lista){
+  const pg = {};
+  lista.forEach(({ grupo, nombre }) => {
+    if (!grupo || !nombre) return;
+    (pg[grupo] = pg[grupo] || []).push(nombre);
+  });
+  return pg;
+}
+
+async function traerPadron(){
+  for (let i = 0; i < 3; i++){
+    try {
+      const r = await fetch(PADRON + (PADRON.includes('?') ? '&' : '?') + 'action=publicadores');
+      const d = await r.json();
+      if (d && d.status === 'ok' && Array.isArray(d.publicadores)){
+        const pg = agrupar(d.publicadores);
+        try { localStorage.setItem(CACHE_KEY, JSON.stringify({ timestamp: Date.now(), publicadoresPorGrupo: pg })); } catch (e) {}
+        return pg;
+      }
+    } catch (e) {}
+    await new Promise(res => setTimeout(res, 1500 * (i + 1)));
+  }
+  return null;
+}
+
+async function cargarPadron(){
+  let cache = null;
+  try { cache = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch (e) {}
+  if (cache && cache.publicadoresPorGrupo){
+    porGrupo = cache.publicadoresPorGrupo; llenarGrupos();
+    if (Date.now() - cache.timestamp < CACHE_TTL) return;
+    // Vencida: se actualiza de fondo sin tocar lo que ya eligió la persona.
+    const nuevos = await traerPadron();
+    if (nuevos){ porGrupo = nuevos; if (!$('grupo').value) llenarGrupos(); }
+    return;
+  }
+  const nuevos = await traerPadron();
+  if (nuevos){ porGrupo = nuevos; llenarGrupos(); }
+  else {
+    $('grupo').innerHTML = '<option value="">No se pudo cargar</option>';
+    mensaje('No se pudo cargar la lista de grupos. Revisá la conexión y recargá la página.', 'err');
+  }
+}
+
+async function cargarEstado(){
+  if (!API){ mensaje('La votación todavía no está habilitada.', 'err'); return; }
+  for (let i = 0; i < 3; i++){
+    try {
+      const r = await fetch(API + '?v=reunion&t=' + Date.now());
+      const d = await r.json();
+      // Si responde otra votación, el script todavía no tiene esta.
+      if (d && d.ok && d.votacion !== 'reunion'){ mensaje('La votación todavía no está habilitada.', 'err'); return; }
+      if (d && d.ok){
+        habilitada = true;
+        abierta = d.abierta !== false;
+        if (!abierta) mensaje('La votación está cerrada.', 'err');
+        render();
+        return;
+      }
+    } catch (e) {}
+    await new Promise(res => setTimeout(res, 1500 * (i + 1)));
+  }
+  // Si no responde, igual se deja votar: el envío avisa si falla.
+  habilitada = true; render();
+}
+
+$('grupo').addEventListener('change', () => { llenarNombres(); mensaje(''); render(); });
+$('nombre').addEventListener('change', () => { mensaje(''); render(); });
+$('opciones').addEventListener('click', e => {
+  const b = e.target.closest('.op'); if (!b || b.disabled) return;
+  voto = b.dataset.voto; render();
+});
+
+$('btnVotar').addEventListener('click', async () => {
+  const grupo = $('grupo').value, nombre = $('nombre').value;
+  if (!grupo || !nombre || !voto) return;
+  if (!confirm(`${nombre} vota: ${voto}.\n\nUna vez enviado no se puede cambiar. ¿Confirmás?`)) return;
+  enviando = true; render(); mensaje('');
+  $('btnVotar').textContent = 'Enviando…';
+  try {
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ votacion: 'reunion', grupo, nombre, voto }) });
+    const d = await r.json();
+    if (d && d.ok && d.votacion === 'reunion'){
+      marcarVotado(nombre);
+      $('gracias-titulo').textContent = '¡Gracias, ' + nombre.split(' ')[0] + '!';
+      $('gracias-texto').textContent = 'Tu voto quedó registrado.';
+      $('form-card').hidden = true; $('gracias').hidden = false;
+    } else if (d && d.codigo === 'ya_voto'){
+      marcarVotado(nombre); llenarNombres();
+      mensaje(nombre + ' ya votó. Cada persona puede votar una sola vez.', 'err');
+    } else {
+      mensaje((d && d.error) || 'No se pudo registrar el voto.', 'err');
+    }
+  } catch (e) {
+    mensaje('No se pudo conectar. Revisá la conexión y probá de nuevo.', 'err');
+  } finally {
+    enviando = false; $('btnVotar').textContent = 'Enviar voto'; render();
+  }
+});
+
+$('btnOtro').addEventListener('click', () => {
+  voto = ''; $('nombre').value = ''; llenarNombres(); mensaje('');
+  $('gracias').hidden = true; $('form-card').hidden = false; render();
+});
+
+render();
+cargarPadron();
+cargarEstado();
+</script>
+</body>
+</html>

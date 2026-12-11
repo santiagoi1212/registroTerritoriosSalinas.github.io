@@ -38,6 +38,11 @@ window.APP_CONFIG = {
       // Es el MISMO script que la Atalaya (votacion-atalaya/apps-script/Code.gs).
       VOTACION_CONMEMORACION_API_URL: 'https://script.google.com/macros/s/AKfycbwl5sTBTaEMWIoFm2e5D9pkL6en82WqAMEDq3mC55b_JcE_scy80qVPOaxAjIYmBYHG/exec',
 
+      // Votación día de Reunión del fin de semana (votacion-reunion/). También
+      // es el MISMO script (?v=reunion). Privada: los resultados solo los ve
+      // sinchausti (votacion-reunion/resultados.html, con sesión).
+      VOTACION_REUNION_API_URL: 'https://script.google.com/macros/s/AKfycbwl5sTBTaEMWIoFm2e5D9pkL6en82WqAMEDq3mC55b_JcE_scy80qVPOaxAjIYmBYHG/exec',
+
       // Ya NO hace falta: el backend (google-apps-script-publicadores.js,
       // guardarDatosPersonales) marca sola la columna "DatosPersonales" (y
       // "DatosPersonalesFecha" si existe) en la hoja Publicadores cuando

@@ -107,3 +107,81 @@ test("votaciones: la lista de votantes va ordenada y sin el detalle del voto", (
   assert.deepEqual(r.votantes.map(v => v.nombre), ["Ana Alfa", "Zoe Zeta"]);
   assert.deepEqual(Object.keys(r.votantes[0]).sort(), ["fecha", "nombre"]);
 });
+
+// --- Reunión del fin de semana (privada: resultados solo para sinchausti) ---
+
+const { PROPIEDADES_PRUEBA, tokenFirmado } = require("./helpers/sesion-falsa");
+
+function prepararReunion(propiedades) {
+  const entorno = crearEntorno({ planilla: { Votos: [] } }, { propiedades: propiedades === undefined ? PROPIEDADES_PRUEBA : propiedades });
+  const gas = cargarScript(ARCHIVO, entorno, ["doGet", "doPost", "onEdit"]);
+  const votar = (cuerpo) => leerRespuesta(gas.doPost({ postData: { contents: JSON.stringify(Object.assign({ votacion: "reunion" }, cuerpo)) }, parameter: {} }));
+  const get = (params) => leerRespuesta(gas.doGet({ parameter: Object.assign({ v: "reunion" }, params || {}) }));
+  const token = (usuario, venceEn) => tokenFirmado({ usuario, rol: "admin", exp: entorno.globals.Date.now() + (venceEn === undefined ? 3600 * 1000 : venceEn) });
+  const hoja = () => entorno.planillas.planilla.hoja("Reunión fin de semana");
+  return { votar, get, token, hoja };
+}
+
+test("votación Reunión: la página pública no ve conteo ni votantes, ni al votar", () => {
+  const { votar, get } = prepararReunion();
+  const r = votar({ grupo: "2", nombre: "Ana Uno", voto: "Sábado 19.30" });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.votoRegistrado, true);
+  for (const d of [r, get()]) {
+    assert.equal(d.votacion, "reunion");
+    assert.deepEqual(d.candidatos, ["Sábado 19.30", "Domingo 10.00"]);
+    assert.equal(d.ranking, undefined);
+    assert.equal(d.votantes, undefined);
+    assert.equal(d.totalVotos, undefined);
+  }
+});
+
+test("votación Reunión: guarda grupo, pide grupo y opción válida, y un solo voto por persona", () => {
+  const { votar, hoja } = prepararReunion();
+  assert.equal(votar({ nombre: "Ana Uno", voto: "Sábado 19.30" }).ok, false, "sin grupo");
+  assert.equal(votar({ grupo: "1", nombre: "Ana Uno", voto: "Viernes 20.00" }).ok, false, "opción inventada");
+  assert.equal(votar({ grupo: "1", nombre: "José Pérez", voto: "Domingo 10.00" }).ok, true);
+  const otra = votar({ grupo: "1", nombre: "jose  perez", voto: "Sábado 19.30" });
+  assert.equal(otra.ok, false);
+  assert.equal(otra.codigo, "ya_voto");
+  const datos = hoja()._datos;
+  assert.deepEqual(datos[0], ["Registrado", "Nombre", "Voto", "Grupo"]);
+  assert.equal(datos.length, 2);
+  assert.deepEqual(datos[1].slice(1), ["José Pérez", "Domingo 10.00", "1"]);
+});
+
+test("votación Reunión: resultados solo con la sesión de sinchausti", () => {
+  const { votar, get, token } = prepararReunion();
+  votar({ grupo: "1", nombre: "Ana Uno", voto: "Sábado 19.30" });
+  votar({ grupo: "3", nombre: "Beto Dos", voto: "Domingo 10.00" });
+  votar({ grupo: "3", nombre: "Ceci Tres", voto: "Domingo 10.00" });
+
+  assert.equal(get({ action: "resultados" }).codigo, "sin_sesion");
+  assert.equal(get({ action: "resultados", token: "basura" }).codigo, "token_invalido");
+  assert.equal(get({ action: "resultados", token: token("sinchausti", -1) }).codigo, "sesion_vencida");
+  const otro = get({ action: "resultados", token: token("otroadmin") });
+  assert.equal(otro.ok, false);
+  assert.equal(otro.codigo, "sin_permiso");
+  assert.equal(otro.ranking, undefined);
+
+  const r = get({ action: "resultados", token: token("SInchausti") });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.totalVotos, 3);
+  assert.deepEqual(r.ranking.map(x => [x.nombre, x.votos]), [["Domingo 10.00", 2], ["Sábado 19.30", 1]]);
+  assert.deepEqual(r.votantes.map(x => [x.nombre, x.grupo, x.voto]), [
+    ["Ana Uno", "1", "Sábado 19.30"], ["Beto Dos", "3", "Domingo 10.00"], ["Ceci Tres", "3", "Domingo 10.00"],
+  ]);
+});
+
+test("votación Reunión: sin TOKEN_SECRET no muestra resultados a nadie", () => {
+  const { get, token } = prepararReunion({});
+  assert.equal(get({ action: "resultados", token: token("sinchausti") }).codigo, "sin_secreto");
+});
+
+test("votación Reunión: las otras votaciones siguen públicas como antes", () => {
+  const { votar, get } = prepararReunion();
+  const r = votar({ votacion: "conmemoracion", nombre: "Ana Uno", voto: "Lucas Avilés" });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.totalVotos, 1);
+  assert.equal(get({ v: "conmemoracion" }).votantes.length, 1);
+});

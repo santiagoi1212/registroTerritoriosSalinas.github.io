@@ -4,8 +4,8 @@
     "huella": "aaf64dfd82f10bff"
   },
   "app-config.js": {
-    "v": "20261205",
-    "huella": "a6883589285ae151"
+    "v": "202612102238",
+    "huella": "518793b867a41df9"
   },
   "app-publicadores.js": {
     "v": "202612071557",
@@ -82,5 +82,9 @@
   "styles.css": {
     "v": "202612071513",
     "huella": "aa660d57c3004f75"
+  },
+  "votacion-reunion/estilo.css": {
+    "v": "1",
+    "huella": "19b8b3a3fbf0c5e0"
   }
 }

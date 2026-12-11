@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="es">
+<head>
+<link rel="preconnect" href="https://script.google.com" crossorigin><link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Resultados · Votación día de Reunión del fin de semana</title>
+<!--
+  Resultados de la votación del día de Reunión del fin de semana: conteo y
+  quién votó qué. PIDE SESIÓN: manda el token del login del portal y el
+  backend (votacion-atalaya/apps-script/Code.gs, ?v=reunion&action=resultados)
+  solo responde si el usuario está en RESULTADOS_USUARIOS (sinchausti).
+-->
+<script src="../app-config.js?v=202612102238"></script>
+<link rel="stylesheet" href="estilo.css?v=1">
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <a href="../index.html">← Volver al portal</a>
+    <a href="index.html">Ir a la votación →</a>
+  </div>
+  <h1>📊 Resultados · Día de Reunión del fin de semana</h1>
+  <p class="sub">Congregación Salinas · Solo visible para tu usuario.</p>
+
+  <div class="card" id="aviso" hidden>
+    <p class="vacio" id="aviso-texto"></p>
+    <div class="acciones"><a class="btn btn-primary" href="../index.html">Iniciar sesión en el portal</a></div>
+  </div>
+
+  <div id="contenido" hidden>
+    <p class="actualizado" id="actualizado"></p>
+    <div class="card">
+      <h2>Conteo <span class="count" id="total"></span></h2>
+      <div class="res" id="res"></div>
+    </div>
+
+    <div class="card">
+      <h2>Por grupo</h2>
+      <table class="grupos" id="tabla-grupos"></table>
+    </div>
+
+    <div class="card">
+      <h2>Quién votó <span class="count" id="total-v"></span></h2>
+      <div class="filtros" id="filtros"></div>
+      <table class="tb">
+        <thead><tr><th>Nombre</th><th>Grupo</th><th>Voto</th></tr></thead>
+        <tbody id="votantes"></tbody>
+      </table>
+      <p class="vacio" id="votantes-vacio" hidden>Nadie votó todavía.</p>
+    </div>
+  </div>
+
+  <div class="card" id="cargando"><p class="vacio">Cargando…</p></div>
+</div>
+
+<script src="../app-auth.js?v=20261205"></script>
+<script>
+const API = (window.APP_CONFIG && window.APP_CONFIG.VOTACION_REUNION_API_URL) || '';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const claseVoto = v => /^s/i.test(v) ? 'sab' : 'dom';
+let datos = null;
+let filtro = 'todos';
+let hayDatos = false;
+
+function token(){
+  return (window.AuthApp && typeof AuthApp.getApiToken === 'function' && AuthApp.getApiToken()) || '';
+}
+
+function aviso(txt, conBoton){
+  $('cargando').hidden = true;
+  $('aviso').hidden = false;
+  $('aviso-texto').textContent = txt;
+  $('aviso').querySelector('.acciones').hidden = !conBoton;
+}
+
+function pintar(d){
+  datos = d; hayDatos = true;
+  $('cargando').hidden = true; $('aviso').hidden = true; $('contenido').hidden = false;
+  $('actualizado').textContent = 'Actualizado ' + new Date().toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit' }) + ' · se actualiza solo cada 30 s';
+
+  const total = d.totalVotos;
+  $('total').textContent = '· ' + total + (total === 1 ? ' voto' : ' votos');
+  // Siempre en el mismo orden (Sábado, Domingo) para que no salten.
+  const porOpcion = Object.fromEntries(d.ranking.map(r => [r.nombre, r.votos]));
+  $('res').innerHTML = d.candidatos.map(c => {
+    const n = porOpcion[c] || 0, pct = total ? Math.round(n / total * 100) : 0;
+    return `<div class="rk">
+      <span class="nm t-${claseVoto(c)}">${esc(c)}</span>
+      <span class="pt"><b>${n}</b> ${n === 1 ? 'voto' : 'votos'} · ${pct}%</span>
+      <span class="bar"><span class="c-${claseVoto(c)}" style="width:${total ? (n / total * 100).toFixed(1) : 0}%"></span></span>
+    </div>`;
+  }).join('');
+
+  // Tabla por grupo.
+  const grupos = [...new Set(d.votantes.map(v => v.grupo || '—'))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const cuenta = (g, c) => d.votantes.filter(v => (v.grupo || '—') === g && v.voto === c).length;
+  $('tabla-grupos').innerHTML = total === 0 ? '<tbody><tr><td class="vacio">Todavía no hay votos.</td></tr></tbody>' :
+    `<thead><tr><th>Grupo</th>${d.candidatos.map(c => `<th class="t-${claseVoto(c)}">${esc(c)}</th>`).join('')}<th>Total</th></tr></thead>
+     <tbody>${grupos.map(g => `<tr><td>${g === '—' ? '—' : 'Grupo ' + esc(g)}</td>${d.candidatos.map(c => `<td>${cuenta(g, c)}</td>`).join('')}<td>${d.votantes.filter(v => (v.grupo || '—') === g).length}</td></tr>`).join('')}</tbody>
+     <tfoot><tr><td>Total</td>${d.candidatos.map(c => `<td>${porOpcion[c] || 0}</td>`).join('')}<td>${total}</td></tr></tfoot>`;
+
+  // Filtros: todos / una opción / un grupo.
+  const chips = [['todos', 'Todos']].concat(d.candidatos.map(c => ['v:' + c, c]), grupos.filter(g => g !== '—').map(g => ['g:' + g, 'Grupo ' + g]));
+  if (!chips.some(c => c[0] === filtro)) filtro = 'todos';
+  $('filtros').innerHTML = chips.map(([k, t]) => `<button type="button" class="chip${k === filtro ? ' on' : ''}" data-k="${esc(k)}">${esc(t)}</button>`).join('');
+  pintarVotantes();
+}
+
+function pintarVotantes(){
+  const lista = datos.votantes.filter(v =>
+    filtro === 'todos' ? true : filtro.startsWith('v:') ? v.voto === filtro.slice(2) : (v.grupo || '') === filtro.slice(2));
+  $('total-v').textContent = '· ' + lista.length;
+  $('votantes').innerHTML = lista.map(v => `<tr>
+    <td>${esc(v.nombre)}</td><td class="g">${esc(v.grupo || '—')}</td>
+    <td class="v t-${claseVoto(v.voto)}">${esc(v.voto)}</td></tr>`).join('');
+  $('votantes-vacio').hidden = lista.length > 0;
+}
+
+$('filtros').addEventListener('click', e => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  filtro = b.dataset.k;
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b));
+  pintarVotantes();
+});
+
+async function cargar(intentos = 3){
+  if (!API){ aviso('La votación todavía no está habilitada.', false); return; }
+  const t = token();
+  if (!t){ aviso('Para ver los resultados tenés que iniciar sesión en el portal con tu usuario.', true); return; }
+  for (let i = 0; i < intentos; i++){
+    try {
+      const r = await fetch(API + '?v=reunion&action=resultados&token=' + encodeURIComponent(t) + '&t=' + Date.now());
+      const d = await r.json();
+      if (d && d.ok && d.votacion !== 'reunion'){ aviso('La votación todavía no está habilitada.', false); return; }
+      if (d && d.ok && Array.isArray(d.ranking)){ pintar(d); return; }
+      if (d && d.codigo === 'sin_permiso'){ aviso('Esta pantalla es solo para el usuario sinchausti.', false); return; }
+      if (d && ['sin_sesion', 'token_invalido', 'sesion_vencida'].includes(d.codigo)){ aviso(d.error, true); return; }
+      if (d && d.codigo === 'sin_secreto'){ aviso(d.error, false); return; }
+    } catch (e) {}
+    await new Promise(res => setTimeout(res, 1500 * (i + 1)));
+  }
+  // Si falla, se mantiene lo que ya se mostraba.
+  if (!hayDatos) aviso('No se pudieron cargar los resultados. Probá recargar la página.', false);
+}
+
+cargar();
+setInterval(() => { if (!document.hidden && hayDatos) cargar(1); }, 30000);
+</script>
+</body>
+</html>
