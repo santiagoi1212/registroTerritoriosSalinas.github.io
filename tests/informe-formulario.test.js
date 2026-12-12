@@ -166,6 +166,34 @@ test("formulario: el crédito solo viaja si es Precursor Regular y contestó que
   }
 });
 
+test("formulario: las horas son obligatorias para Precursor Auxiliar y Regular, solo si participó", async () => {
+  const casos = [
+    ["Precursor Auxiliar 15 horas", true], ["Precursor Auxiliar 30 horas", true], ["Precursor Regular", true],
+    ["Precursor Especial", false], ["Publicador", false],
+  ];
+  const f = cargarFormulario({ publicadores: PUBLICADORES });
+  await f.esperar();
+  const participo = (si) => {
+    f.radios.participo[0].checked = si; f.radios.participo[1].checked = !si;
+    f.radios.participo[si ? 0 : 1].disparar("change");
+  };
+  for (const [situacion, obligatorias] of casos) {
+    f.$("situacion").value = situacion;
+    f.$("situacion").disparar("change");
+    participo(true);
+    assert.equal(f.$("horas").required, obligatorias, situacion);
+    assert.equal(f.$("horas-asterisco").classList.contains("hidden"), !obligatorias, situacion);
+    participo(false);
+    assert.equal(f.$("horas").required, false, situacion + " sin participar");
+  }
+  // También si la situación se cambia después de contestar que participó.
+  participo(true);
+  f.$("situacion").value = "Precursor Regular"; f.$("situacion").disparar("change");
+  assert.equal(f.$("horas").required, true);
+  f.$("situacion").value = "Publicador"; f.$("situacion").disparar("change");
+  assert.equal(f.$("horas").required, false);
+});
+
 test("formulario: 'Otro (no está en la lista)' manda el nombre escrito a mano", async () => {
   const f = cargarFormulario({ publicadores: PUBLICADORES });
   await f.esperar();

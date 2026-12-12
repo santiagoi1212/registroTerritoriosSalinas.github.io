@@ -13,6 +13,7 @@ const btnEnviar = document.getElementById("btn-enviar");
 const cursosInput = document.getElementById("cursos");
 const horasInput = document.getElementById("horas");
 const campoHoras = document.getElementById("campo-horas");
+const horasAsterisco = document.getElementById("horas-asterisco");
 const campoCredito = document.getElementById("campo-credito");
 const campoCreditoHoras = document.getElementById("campo-credito-horas");
 const creditoInput = document.getElementById("credito");
@@ -236,6 +237,7 @@ function actualizarPorGrupo() {
     campoHoras.classList.remove("hidden");
     campoCredito.classList.add("hidden");
     limpiarCredito();
+    actualizarHorasObligatorias();
   }
 }
 
@@ -260,7 +262,19 @@ function actualizarVisibilidadHoras() {
   } else {
     campoHoras.classList.remove("hidden");
   }
+  actualizarHorasObligatorias();
   actualizarVisibilidadCredito();
+}
+
+// Precursor Auxiliar (15 o 30) y Regular tienen que poner las horas. Solo si
+// participó: con "No" el campo está oculto y, si quedara obligatorio, el
+// navegador frenaría el envío sin mostrar por qué.
+function actualizarHorasObligatorias() {
+  const participo = form.querySelector('input[name="participo"]:checked');
+  const obligatorias = !!participo && participo.value === "Si" &&
+    /^Precursor (Auxiliar|Regular)/.test(situacion.value);
+  horasInput.required = obligatorias;
+  horasAsterisco.classList.toggle("hidden", !obligatorias);
 }
 
 // Horas de crédito: solo para Precursor Regular. Si contesta "Si", se pide
@@ -307,6 +321,7 @@ function actualizarVisibilidadParticipacion() {
     document.getElementById("comentarios").value = "";
     limpiarCredito();
   }
+  actualizarHorasObligatorias();
 }
 
 form.querySelectorAll('input[name="participo"]').forEach((radio) => {
@@ -392,6 +407,7 @@ function limpiarFormulario() {
   campoHoras.classList.remove("hidden");
   campoCredito.classList.add("hidden");
   limpiarCredito();
+  actualizarHorasObligatorias();
   preseleccionarMesAnio();
 }
 
