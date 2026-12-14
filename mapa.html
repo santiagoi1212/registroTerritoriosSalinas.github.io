@@ -456,7 +456,7 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
 
   
   <script>
-    // Lista de capitanes seleccionable por un admin al registrar (podés cambiar estos nombres cuando quieras)
+    // Lista de capitanes seleccionable por admin, capitanes y rol territorios al registrar (podés cambiar estos nombres cuando quieras)
     const CAPITANES = [
       "AndresCruz","CamiloUrdiozola","CarlosCarminati","CarlosPena","CesarDeBrum",
       "DanielAtrat","DelamarDeSouza","FernandoTaroco","GabrielCorrea","GastonGerschuni",
@@ -753,6 +753,13 @@ async function refrescarUnoYRepintar(id, territorio) {
       return role === 'admin' || ADMINS.includes(String(user||'').trim().toLowerCase());
     }
 
+    // Quién puede registrar a nombre de otro capitán: admin, capitanes y rol "territorios".
+    // (Borrar registros y asignar manzanas personales sigue siendo solo de admin.)
+    function puedeElegirCapitan(){
+      const role = window.AuthApp && AuthApp.getRole && AuthApp.getRole();
+      return isAdmin() || ['capitan','territorios'].includes(String(role||'').trim().toLowerCase());
+    }
+
     function abrirModal(terr, polyId) {
       $campoTerritorio.value = terr;
       $campoPoligono.value   = polyId;
@@ -766,8 +773,8 @@ async function refrescarUnoYRepintar(id, territorio) {
       actualizarObligatoriedadComentario();
       mostrarInfoTerritorio(terr);
 
-      // Admin: puede elegir el Capitán de la lista. Resto de usuarios: queda fijo en su propio usuario.
-      if (isAdmin()) {
+      // Admin, capitán y territorios: eligen el Capitán de la lista. Resto de usuarios: queda fijo en su propio usuario.
+      if (puedeElegirCapitan()) {
         if (!$campoCapitanSelect.dataset.cargado) {
           for (const nombre of CAPITANES) {
             const opt = document.createElement('option');
@@ -781,7 +788,15 @@ async function refrescarUnoYRepintar(id, territorio) {
           });
         }
         // Preseleccionar el propio usuario si coincide con algún capitán de la lista; si no, el primero.
-        const coincide = CAPITANES.find(n => n.toLowerCase() === usuarioActual.trim().toLowerCase());
+        let coincide = CAPITANES.find(n => n.toLowerCase() === usuarioActual.trim().toLowerCase());
+        // Capitán o territorios que no está en la lista: se agrega su usuario y queda elegido,
+        // para que no se registre sin querer a nombre del primer capitán.
+        if (!coincide && usuarioActual && !isAdmin()) {
+          coincide = usuarioActual;
+          if (![...$campoCapitanSelect.options].some(o => o.value === usuarioActual)) {
+            $campoCapitanSelect.prepend(new Option(usuarioActual, usuarioActual));
+          }
+        }
         $campoCapitanSelect.value = coincide || CAPITANES[0] || '';
         $campoCapitan.value = $campoCapitanSelect.value || usuarioActual;
         $campoCapitan.style.display = 'none';
