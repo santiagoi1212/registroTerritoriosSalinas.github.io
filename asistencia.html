@@ -9,7 +9,7 @@
 <!--
   Asistencia a las reuniones: se carga cuántos asistieron a cada reunión
   (entre semana / fin de semana) y se ve el total y el promedio de cada mes,
-  por año de servicio (septiembre a agosto). Admin, capitán y territorios.
+  por año de servicio (septiembre a agosto). Solo los usuarios laviles y sinchausti.
   Backend: google-apps-script-publicadores.js (?action=asistencia,
   guardarAsistencia, borrarAsistencia), pestaña "Asistencia".
 -->
@@ -313,7 +313,7 @@ async function cargar(intentos = 3){
         pintarTodo();
         return;
       }
-      if (d && d.codigo === 'sin_permiso'){ aviso('La asistencia la cargan y la ven los administradores, capitanes y el rol territorios.', false); return; }
+      if (d && d.codigo === 'sin_permiso'){ aviso('Tu usuario no tiene permiso para ver la asistencia.', false); return; }
       if (d && ['sin_sesion', 'token_invalido', 'sesion_vencida'].includes(d.codigo)){ aviso(d.error, true); return; }
       if (d && d.codigo === 'sin_secreto'){ aviso(d.error, false); return; }
       if (d && d.message === 'Acción no reconocida'){ aviso('El backend todavía no tiene la asistencia: falta publicar la versión nueva del script de Publicadores.', false); return; }

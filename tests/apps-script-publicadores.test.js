@@ -667,8 +667,19 @@ test("teléfonos: el capitán y territorios ven los de su grupo, el admin todos,
 });
 
 // --- Asistencia a las reuniones (asistencia.html) ---
-test("asistencia: el admin carga, corrige y borra; la lectura suma el historial mensual", () => {
-  const { get, post, entorno } = preparar();
+const tokenAsistencia = (usuario, rol) => tokenFirmado({ usuario, rol, exp: AHORA + UNA_HORA });
+// Como preparar(), pero con la sesión de un usuario habilitado para la asistencia.
+function prepararAsistencia() {
+  const p = preparar();
+  const token = tokenAsistencia("sinchausti", "admin");
+  return Object.assign({}, p, {
+    get: (accion, extra) => p.get(accion, Object.assign({ token }, extra)),
+    post: (data) => p.postCon(token, data),
+  });
+}
+
+test("asistencia: un usuario habilitado carga, corrige y borra; la lectura suma el historial mensual", () => {
+  const { get, post, entorno } = prepararAsistencia();
   assert.deepEqual(get("asistencia").registros, [], "sin pestaña todavía: vacío");
 
   let r = post({ action: "guardarAsistencia", fecha: "2026-12-03", reunion: "Entre semana", asistentes: 95 });
@@ -692,11 +703,11 @@ test("asistencia: el admin carga, corrige y borra; la lectura suma el historial 
   assert.equal(post({ action: "borrarAsistencia", fecha: "2026-12-03", reunion: "Entre semana" }).ok, false);
 
   const cambios = entorno.planillas[ID_PLANILLA].hoja("Cambios")._datos.map(f => f[5]);
-  assert.ok(cambios.includes("Asistencia Entre semana 2026-12-03: 97"));
+  assert.ok(cambios.includes("Asistencia Entre semana 2026-12-03"), "sin el número: ese registro lo ven otros admins");
 });
 
-test("asistencia: rechaza datos inválidos y a quien no es admin, capitán ni territorios", () => {
-  const { get, post, postCon } = preparar();
+test("asistencia: rechaza datos inválidos", () => {
+  const { post } = prepararAsistencia();
   [
     { fecha: "2026-02-30", reunion: "Entre semana", asistentes: 10 },
     { fecha: "2026-12-03", reunion: "Domingo", asistentes: 10 },
@@ -704,15 +715,23 @@ test("asistencia: rechaza datos inválidos y a quien no es admin, capitán ni te
     { fecha: "2026-12-03", reunion: "Entre semana", asistentes: 12.5 },
     { fecha: "2099-01-01", reunion: "Entre semana", asistentes: 10 },
   ].forEach(d => assert.equal(post(Object.assign({ action: "guardarAsistencia" }, d)).ok, false, JSON.stringify(d)));
+});
 
-  const tokenPub = tokenFirmado({ rol: "publicador", exp: AHORA + UNA_HORA });
-  assert.equal(get("asistencia", { token: tokenPub }).codigo, "sin_permiso");
-  assert.equal(postCon(tokenPub, { action: "guardarAsistencia", fecha: "2026-12-03", reunion: "Entre semana", asistentes: 10 }).codigo, "sin_permiso");
+test("asistencia: solo laviles y sinchausti la ven y la cargan, sin importar el rol", () => {
+  const { get, postCon } = preparar();
+  const carga = { action: "guardarAsistencia", fecha: "2026-12-03", reunion: "Entre semana", asistentes: 10 };
+  const borrado = { action: "borrarAsistencia", fecha: "2026-12-03", reunion: "Entre semana" };
+  [["laviles", "capitan"], ["sinchausti", "admin"], [" LAviles ", "publicador"]].forEach(([u, rol]) => {
+    const token = tokenAsistencia(u, rol);
+    assert.equal(postCon(token, carga).ok, true, u);
+    assert.equal(get("asistencia", { token }).registros.length, 1, u);
+    assert.equal(postCon(token, borrado).ok, true, u);
+  });
+  ["admin", "capitan", "territorios", "publicador"].forEach((rol) => {
+    const token = tokenAsistencia("otro", rol);
+    [get("asistencia", { token }), postCon(token, carga), postCon(token, borrado)]
+      .forEach(r => assert.equal(r.codigo, "sin_permiso", rol));
+  });
   assert.equal(get("asistencia", { token: undefined }).codigo, "sin_sesion");
-  const tokenCap = tokenFirmado({ rol: "capitan", exp: AHORA + UNA_HORA });
-  assert.equal(postCon(tokenCap, { action: "guardarAsistencia", fecha: "2026-12-03", reunion: "Entre semana", asistentes: 10 }).ok, true);
-  const tokenTer = tokenFirmado({ rol: "territorios", exp: AHORA + UNA_HORA });
-  assert.equal(get("asistencia", { token: tokenTer }).status, "ok");
-  assert.equal(postCon(tokenTer, { action: "guardarAsistencia", fecha: "2026-12-06", reunion: "Fin de semana", asistentes: 12 }).ok, true);
-  assert.equal(postCon(tokenTer, { action: "borrarAsistencia", fecha: "2026-12-06", reunion: "Fin de semana" }).ok, true);
+  assert.equal(postCon(null, carga).codigo, "sin_sesion");
 });

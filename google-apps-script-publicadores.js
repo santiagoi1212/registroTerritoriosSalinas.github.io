@@ -205,8 +205,10 @@ function limpiarCache() {
 const ROLES_EDICION = ["admin", "capitan"];
 const ROLES_SOLO_ADMIN = ["admin"];
 const CUALQUIER_ROL = null; // cualquier usuario logueado, salvo los de ROLES_SIN_PUBLICADORES
-// Asistencia a las reuniones (asistencia.html): ven y cargan.
-const ROLES_ASISTENCIA = ["admin", "capitan", "territorios"];
+// Asistencia a las reuniones (asistencia.html): la ven y la cargan solo estos
+// usuarios, sin importar el rol (ni siquiera otro admin).
+const USUARIOS_ASISTENCIA = ["laviles", "sinchausti"];
+const ACCIONES_ASISTENCIA = ["guardarAsistencia", "borrarAsistencia"];
 
 // Roles que no entran a nada de Publicadores que pida sesión, aunque la
 // acción sea "cualquier usuario". Hoy ninguno: "territorios" se trata como
@@ -233,8 +235,8 @@ const ROLES_POR_ACCION = {
   eliminarPublicador: ROLES_SOLO_ADMIN,
   importarRespuestas: ROLES_SOLO_ADMIN,           // "Cerrar mes" en informes-predicacion/grupo.html
   eliminarRespuestasDePersona: ROLES_SOLO_ADMIN,
-  guardarAsistencia: ROLES_ASISTENCIA,            // asistencia.html
-  borrarAsistencia: ROLES_ASISTENCIA,
+  guardarAsistencia: CUALQUIER_ROL,               // asistencia.html: lo limita USUARIOS_ASISTENCIA
+  borrarAsistencia: CUALQUIER_ROL,
 };
 
 // El formulario de informes (informes/index.html) se usa SIN iniciar sesión
@@ -295,6 +297,16 @@ function verificarSesion_(token, roles) {
     return { ok: false, codigo: "sin_permiso", error: "Tu usuario no tiene permiso para esta acción." };
   }
   return { ok: true, usuario: String(datos.u || ""), rol: rol, nombre: String(datos.n || ""), grupo: String(datos.g || "").trim() };
+}
+
+// Sesión válida Y usuario de USUARIOS_ASISTENCIA.
+function verificarSesionAsistencia_(token) {
+  const auth = verificarSesion_(token, CUALQUIER_ROL);
+  if (!auth.ok) return auth;
+  if (USUARIOS_ASISTENCIA.indexOf(auth.usuario.trim().toLowerCase()) === -1) {
+    return { ok: false, codigo: "sin_permiso", error: "Tu usuario no tiene permiso para ver la asistencia." };
+  }
+  return auth;
 }
 
 // S4: los datos personales (salud, dirección, teléfonos) de una persona los
@@ -381,6 +393,7 @@ function autorizarPost_(e) {
   if (pedido.accion === "guardarDatosPersonales" && !DATOS_PERSONALES_REQUIERE_SESION) {
     return { ok: true };
   }
+  if (ACCIONES_ASISTENCIA.indexOf(pedido.accion) !== -1) return verificarSesionAsistencia_(pedido.token);
   const roles = Object.prototype.hasOwnProperty.call(ROLES_POR_ACCION, pedido.accion)
     ? ROLES_POR_ACCION[pedido.accion]
     : ROLES_SOLO_ADMIN;
@@ -460,7 +473,8 @@ function detalleCambio_(accion, d, r) {
     case "cambiarUsoDatos": return "Uso de Datos: " + (d.valor || "(vacío)");
     case "agregarPublicador": return d.sinGrupo ? "Agregado sin grupo" : "Agregado al grupo " + d.grupo;
     case "eliminarPublicador": return "Eliminado";
-    case "guardarAsistencia": return "Asistencia " + d.reunion + " " + d.fecha + ": " + d.asistentes;
+    // Sin el número: el registro de cambios lo ven otros admins, la asistencia no.
+    case "guardarAsistencia": return "Asistencia " + d.reunion + " " + d.fecha;
     case "borrarAsistencia": return "Borró asistencia " + d.reunion + " " + d.fecha;
     default: return "";
   }
@@ -513,10 +527,10 @@ function leerCambios_(limite) {
 // ===================================================================
 // Asistencia a las reuniones (asistencia.html): cuántos asistieron a cada
 // reunión. Pestaña "Asistencia", una fila por reunión. El historial que vino
-// de TSWins (jun 2022 - may 2024) son totales por mes: Fecha vacía y
+// de TSWins (jun 2022 - set 2026) son totales por mes: Fecha vacía y
 // Reuniones = cuántas reuniones suma esa fila. Mes y Fecha van como TEXTO
 // (formato "@"), así la planilla no los convierte en fechas.
-// Cargan y ven: admin, capitán y territorios (ROLES_ASISTENCIA). Cargar de nuevo la misma fecha y reunión
+// Cargan y ven: solo USUARIOS_ASISTENCIA. Cargar de nuevo la misma fecha y reunión
 // reemplaza el número (corrige), no suma otra fila.
 // ===================================================================
 const NOMBRE_HOJA_ASISTENCIA = "Asistencia";
@@ -770,8 +784,8 @@ function doGet(e) {
       return respuesta({ status: "ok", cambios: leerCambios_(Number(e.parameter.limite) || CAMBIOS_A_DEVOLVER) });
     }
     if (e.parameter.action === "asistencia") {
-      // Asistencia a las reuniones: admin, capitán y territorios.
-      const auth = verificarSesion_(e.parameter.token, ROLES_ASISTENCIA);
+      // Asistencia a las reuniones: solo USUARIOS_ASISTENCIA.
+      const auth = verificarSesionAsistencia_(e.parameter.token);
       if (!auth.ok) return respuestaRechazo_(auth);
       return respuesta({ status: "ok", reuniones: REUNIONES_ASISTENCIA, registros: leerAsistencia_() });
     }
