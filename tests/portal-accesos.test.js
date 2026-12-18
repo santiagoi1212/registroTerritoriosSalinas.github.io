@@ -55,8 +55,8 @@ test("portal: el publicador ve las secciones sin candado, no las de administraci
   ["Publicadores", "Organizar grupos", "Informes de predicación", "Inactivos e irregulares"].forEach(t => assert.ok(!ve.includes(t), t));
 });
 
-test("portal: el rol territorios ve lo de un publicador más Publicadores, Inactivos e Informes faltantes", () => {
-  const extra = ["Publicadores", "Inactivos e irregulares", "Informes faltantes"];
+test("portal: el rol territorios ve lo de un publicador más Publicadores, Inactivos, Informes faltantes y Asistencia", () => {
+  const extra = ["Publicadores", "Inactivos e irregulares", "Informes faltantes", "Asistencia a las reuniones"];
   assert.deepEqual(habilitados("territorios", "x").filter(t => !extra.includes(t)), habilitados("publicador", "x"));
   extra.forEach(t => assert.ok(habilitados(" Territorios ", "x").includes(t), t + " (sin importar mayúsculas ni espacios)"));
   ["Organizar grupos", "Informes de predicación", "Registro de cambios"].forEach(t => assert.ok(!habilitados("territorios", "x").includes(t), t));

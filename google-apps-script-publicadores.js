@@ -205,6 +205,8 @@ function limpiarCache() {
 const ROLES_EDICION = ["admin", "capitan"];
 const ROLES_SOLO_ADMIN = ["admin"];
 const CUALQUIER_ROL = null; // cualquier usuario logueado, salvo los de ROLES_SIN_PUBLICADORES
+// Asistencia a las reuniones (asistencia.html): ven y cargan.
+const ROLES_ASISTENCIA = ["admin", "capitan", "territorios"];
 
 // Roles que no entran a nada de Publicadores que pida sesión, aunque la
 // acción sea "cualquier usuario". Hoy ninguno: "territorios" se trata como
@@ -231,8 +233,8 @@ const ROLES_POR_ACCION = {
   eliminarPublicador: ROLES_SOLO_ADMIN,
   importarRespuestas: ROLES_SOLO_ADMIN,           // "Cerrar mes" en informes-predicacion/grupo.html
   eliminarRespuestasDePersona: ROLES_SOLO_ADMIN,
-  guardarAsistencia: ROLES_EDICION,               // asistencia.html
-  borrarAsistencia: ROLES_EDICION,
+  guardarAsistencia: ROLES_ASISTENCIA,            // asistencia.html
+  borrarAsistencia: ROLES_ASISTENCIA,
 };
 
 // El formulario de informes (informes/index.html) se usa SIN iniciar sesión
@@ -514,7 +516,7 @@ function leerCambios_(limite) {
 // de TSWins (jun 2022 - may 2024) son totales por mes: Fecha vacía y
 // Reuniones = cuántas reuniones suma esa fila. Mes y Fecha van como TEXTO
 // (formato "@"), así la planilla no los convierte en fechas.
-// Cargan y ven: admin y capitán. Cargar de nuevo la misma fecha y reunión
+// Cargan y ven: admin, capitán y territorios (ROLES_ASISTENCIA). Cargar de nuevo la misma fecha y reunión
 // reemplaza el número (corrige), no suma otra fila.
 // ===================================================================
 const NOMBRE_HOJA_ASISTENCIA = "Asistencia";
@@ -768,8 +770,8 @@ function doGet(e) {
       return respuesta({ status: "ok", cambios: leerCambios_(Number(e.parameter.limite) || CAMBIOS_A_DEVOLVER) });
     }
     if (e.parameter.action === "asistencia") {
-      // Asistencia a las reuniones: admin y capitán.
-      const auth = verificarSesion_(e.parameter.token, ROLES_EDICION);
+      // Asistencia a las reuniones: admin, capitán y territorios.
+      const auth = verificarSesion_(e.parameter.token, ROLES_ASISTENCIA);
       if (!auth.ok) return respuestaRechazo_(auth);
       return respuesta({ status: "ok", reuniones: REUNIONES_ASISTENCIA, registros: leerAsistencia_() });
     }

@@ -695,7 +695,7 @@ test("asistencia: el admin carga, corrige y borra; la lectura suma el historial 
   assert.ok(cambios.includes("Asistencia Entre semana 2026-12-03: 97"));
 });
 
-test("asistencia: rechaza datos inválidos y a quien no es admin ni capitán", () => {
+test("asistencia: rechaza datos inválidos y a quien no es admin, capitán ni territorios", () => {
   const { get, post, postCon } = preparar();
   [
     { fecha: "2026-02-30", reunion: "Entre semana", asistentes: 10 },
@@ -711,4 +711,8 @@ test("asistencia: rechaza datos inválidos y a quien no es admin ni capitán", (
   assert.equal(get("asistencia", { token: undefined }).codigo, "sin_sesion");
   const tokenCap = tokenFirmado({ rol: "capitan", exp: AHORA + UNA_HORA });
   assert.equal(postCon(tokenCap, { action: "guardarAsistencia", fecha: "2026-12-03", reunion: "Entre semana", asistentes: 10 }).ok, true);
+  const tokenTer = tokenFirmado({ rol: "territorios", exp: AHORA + UNA_HORA });
+  assert.equal(get("asistencia", { token: tokenTer }).status, "ok");
+  assert.equal(postCon(tokenTer, { action: "guardarAsistencia", fecha: "2026-12-06", reunion: "Fin de semana", asistentes: 12 }).ok, true);
+  assert.equal(postCon(tokenTer, { action: "borrarAsistencia", fecha: "2026-12-06", reunion: "Fin de semana" }).ok, true);
 });
