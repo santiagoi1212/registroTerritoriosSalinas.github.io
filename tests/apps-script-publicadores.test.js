@@ -665,3 +665,50 @@ test("teléfonos: el capitán y territorios ven los de su grupo, el admin todos,
   assert.equal(get("telefonos", { token: publicador }).codigo, "sin_permiso");
   assert.equal(get("telefonos", { token: undefined }).codigo, "sin_sesion");
 });
+
+// --- Asistencia a las reuniones (asistencia.html) ---
+test("asistencia: el admin carga, corrige y borra; la lectura suma el historial mensual", () => {
+  const { get, post, entorno } = preparar();
+  assert.deepEqual(get("asistencia").registros, [], "sin pestaña todavía: vacío");
+
+  let r = post({ action: "guardarAsistencia", fecha: "2026-12-03", reunion: "Entre semana", asistentes: 95 });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.reemplazada, false);
+  r = post({ action: "guardarAsistencia", fecha: "2026-12-03", reunion: "Entre semana", asistentes: 97 });
+  assert.equal(r.reemplazada, true, "misma fecha y reunión: corrige, no suma otra fila");
+  post({ action: "guardarAsistencia", fecha: "2026-12-06", reunion: "Fin de semana", asistentes: 110 });
+
+  const hoja = entorno.planillas[ID_PLANILLA].hoja("Asistencia");
+  assert.equal(hoja.getLastRow(), 3);
+  assert.deepEqual(hoja._datos[1].slice(0, 6), ["2026-12", "2026-12-03", "Entre semana", 97, 1, "Portal"]);
+  hoja.appendRow(["2022-06", "", "Fin de semana", 332, 4, "TSWins"]); // historial mensual
+
+  const regs = get("asistencia").registros;
+  assert.equal(regs.length, 3);
+  assert.deepEqual(regs[2], { mes: "2022-06", fecha: "", reunion: "Fin de semana", asistentes: 332, reuniones: 4, origen: "TSWins" });
+
+  assert.equal(post({ action: "borrarAsistencia", fecha: "2026-12-03", reunion: "Entre semana" }).ok, true);
+  assert.equal(get("asistencia").registros.length, 2);
+  assert.equal(post({ action: "borrarAsistencia", fecha: "2026-12-03", reunion: "Entre semana" }).ok, false);
+
+  const cambios = entorno.planillas[ID_PLANILLA].hoja("Cambios")._datos.map(f => f[5]);
+  assert.ok(cambios.includes("Asistencia Entre semana 2026-12-03: 97"));
+});
+
+test("asistencia: rechaza datos inválidos y a quien no es admin ni capitán", () => {
+  const { get, post, postCon } = preparar();
+  [
+    { fecha: "2026-02-30", reunion: "Entre semana", asistentes: 10 },
+    { fecha: "2026-12-03", reunion: "Domingo", asistentes: 10 },
+    { fecha: "2026-12-03", reunion: "Entre semana", asistentes: 0 },
+    { fecha: "2026-12-03", reunion: "Entre semana", asistentes: 12.5 },
+    { fecha: "2099-01-01", reunion: "Entre semana", asistentes: 10 },
+  ].forEach(d => assert.equal(post(Object.assign({ action: "guardarAsistencia" }, d)).ok, false, JSON.stringify(d)));
+
+  const tokenPub = tokenFirmado({ rol: "publicador", exp: AHORA + UNA_HORA });
+  assert.equal(get("asistencia", { token: tokenPub }).codigo, "sin_permiso");
+  assert.equal(postCon(tokenPub, { action: "guardarAsistencia", fecha: "2026-12-03", reunion: "Entre semana", asistentes: 10 }).codigo, "sin_permiso");
+  assert.equal(get("asistencia", { token: undefined }).codigo, "sin_sesion");
+  const tokenCap = tokenFirmado({ rol: "capitan", exp: AHORA + UNA_HORA });
+  assert.equal(postCon(tokenCap, { action: "guardarAsistencia", fecha: "2026-12-03", reunion: "Entre semana", asistentes: 10 }).ok, true);
+});

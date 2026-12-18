@@ -617,6 +617,12 @@ const ACCESOS = [
     roles: null
   },
   {
+    group: 'Reuniones', icon: '🙋', title: 'Asistencia a las reuniones',
+    desc: 'Cargar cuántos asistieron a cada reunión y ver el total y el promedio por mes.',
+    href: './asistencia.html',
+    roles: ['admin','capitan'] // el backend también lo exige (?action=asistencia)
+  },
+  {
     group: 'Otros', icon: '🚐', title: 'Transporte',
     desc: 'Ofrecé lugar en tu auto o pedí que te lleven (Despedida de los Taroco, domingo 13/12, 13 h). Público, sin iniciar sesión.',
     href: './traslado.html',

@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="es">
+<head>
+<link rel="preconnect" href="https://script.google.com" crossorigin><link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Asistencia a las reuniones</title>
+<!--
+  Asistencia a las reuniones: se carga cuántos asistieron a cada reunión
+  (entre semana / fin de semana) y se ve el total y el promedio de cada mes,
+  por año de servicio (septiembre a agosto). Admin y capitán.
+  Backend: google-apps-script-publicadores.js (?action=asistencia,
+  guardarAsistencia, borrarAsistencia), pestaña "Asistencia".
+-->
+<script src="./app-config.js?v=202612102238"></script>
+<link rel="stylesheet" href="./votacion-reunion/estilo.css?v=1">
+<style>
+  .wrap{ max-width:680px; }
+  input.inp{ width:100%; padding:11px 12px; border-radius:10px; border:1px solid var(--border); background:var(--card-2); color:var(--text); font:inherit; }
+  input.inp:focus{ outline:2px solid var(--accent); outline-offset:1px; }
+  .fila2{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:420px){ .fila2{ grid-template-columns:1fr; } }
+  .op{ padding:12px 10px; }
+  .op .dia{ font-size:15px; }
+  .ya{ font-size:13px; color:var(--muted); margin:-4px 0 0; min-height:1em; }
+  .cab{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; }
+  .cab h2{ margin:0; }
+  .cab select.inp{ width:auto; padding:7px 10px; }
+  table.res-mes{ width:100%; border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums; }
+  .res-mes th, .res-mes td{ padding:8px 4px; border-bottom:1px solid var(--border); text-align:right; vertical-align:top; }
+  .res-mes th:first-child, .res-mes td:first-child{ text-align:left; }
+  .res-mes th{ font-size:12px; color:var(--muted); font-weight:600; }
+  .res-mes td b{ font-size:17px; }
+  .res-mes .det{ display:block; font-size:12px; color:var(--muted); }
+  .res-mes tfoot td{ border-bottom:none; }
+  .res-mes .sin{ color:var(--muted); }
+  .leyenda{ font-size:12px; color:var(--muted); margin:10px 0 0; }
+  .t-es{ color:var(--sab); } .t-fs{ color:var(--dom); }
+  .tb td.acc{ text-align:right; white-space:nowrap; width:1%; }
+  .mini{ padding:4px 9px; border-radius:8px; border:1px solid var(--border); background:transparent; color:var(--muted); font:inherit; font-size:12.5px; cursor:pointer; }
+  .mini:hover{ color:var(--text); border-color:var(--accent); }
+  .mini.del:hover{ color:var(--crit); border-color:var(--crit); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🙋 Asistencia a las reuniones</h1>
+  <p class="sub">Congregación Salinas · Total y promedio por mes.</p>
+
+  <div class="card" id="aviso" hidden>
+    <p class="vacio" id="aviso-texto"></p>
+    <div class="acciones"><a class="btn btn-primary" href="./index.html" target="_top">Iniciar sesión en el portal</a></div>
+  </div>
+
+  <div class="card" id="cargando"><p class="vacio">Cargando…</p></div>
+
+  <div id="contenido" hidden>
+    <form class="card" id="form" novalidate>
+      <h2>Cargar asistencia</h2>
+      <div class="fila2">
+        <div class="campo">
+          <label class="lbl" for="fecha">Fecha de la reunión</label>
+          <input class="inp" type="date" id="fecha" required>
+        </div>
+        <div class="campo">
+          <label class="lbl" for="asistentes">Asistentes</label>
+          <input class="inp" type="number" id="asistentes" min="1" max="1000" step="1" inputmode="numeric" required placeholder="Ej.: 105">
+        </div>
+      </div>
+      <div class="campo">
+        <span class="lbl">Reunión</span>
+        <div class="opciones" id="reuniones" role="radiogroup" aria-label="Reunión">
+          <button type="button" class="op" role="radio" data-r="Entre semana"><span class="dia">Entre semana</span></button>
+          <button type="button" class="op" role="radio" data-r="Fin de semana"><span class="dia">Fin de semana</span></button>
+        </div>
+      </div>
+      <p class="ya" id="ya"></p>
+      <div class="acciones"><button class="btn btn-primary" type="submit" id="guardar">Guardar</button></div>
+      <div class="msg" id="msg" role="status"></div>
+    </form>
+
+    <div class="card">
+      <div class="cab">
+        <h2>Resumen por mes</h2>
+        <select class="inp" id="anio" aria-label="Año de servicio"></select>
+      </div>
+      <table class="res-mes" id="tabla"></table>
+      <p class="leyenda">Promedio = asistencia total ÷ cantidad de reuniones del mes. Debajo: reuniones cargadas · total.</p>
+    </div>
+
+    <div class="card">
+      <h2>Reuniones cargadas <span class="count" id="n-cargadas"></span></h2>
+      <table class="tb">
+        <thead><tr><th>Fecha</th><th>Reunión</th><th style="text-align:right">Asistentes</th><th></th></tr></thead>
+        <tbody id="cargadas"></tbody>
+      </table>
+      <p class="vacio" id="cargadas-vacio" hidden>No hay reuniones cargadas una por una en este año de servicio.</p>
+    </div>
+  </div>
+</div>
+
+<script src="./app-auth.js?v=20261205"></script>
+<script>
+const API = (window.APP_CONFIG && window.APP_CONFIG.PUBLICADORES_API_URL) || '';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const DIAS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+const REUNIONES = ['Entre semana', 'Fin de semana'];
+const clase = r => r === 'Entre semana' ? 'es' : 'fs';
+
+let registros = [];
+let reunionSel = '';
+let anioSel = null;
+
+function token(){
+  return (window.AuthApp && typeof AuthApp.getApiToken === 'function' && AuthApp.getApiToken()) || '';
+}
+const pad = n => String(n).padStart(2, '0');
+const hoyISO = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+const fechaLarga = iso => { const [a, m, d] = iso.split('-').map(Number); const f = new Date(a, m - 1, d); return DIAS[f.getDay()] + ' ' + d + '/' + pad(m) + '/' + a; };
+// Año de servicio: de septiembre a agosto; se nombra por el año en que termina.
+const anioServicio = mes => { const [a, m] = mes.split('-').map(Number); return m >= 9 ? a + 1 : a; };
+
+function aviso(txt, conBoton){
+  $('cargando').hidden = true;
+  $('contenido').hidden = true;
+  $('aviso').hidden = false;
+  $('aviso-texto').textContent = txt;
+  $('aviso').querySelector('.acciones').hidden = !conBoton;
+}
+
+function mensaje(txt, tipo){
+  const m = $('msg');
+  m.className = 'msg' + (tipo ? ' ' + tipo : '');
+  m.textContent = txt || '';
+}
+
+// ---- Formulario ----
+function elegirReunion(r){
+  reunionSel = r;
+  document.querySelectorAll('#reuniones .op').forEach(b => {
+    const on = b.dataset.r === r;
+    b.classList.toggle('sel', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  mostrarExistente();
+}
+
+// Sábado o domingo → fin de semana; el resto → entre semana.
+function reunionPorDia(iso){
+  if (!iso) return reunionSel || REUNIONES[0];
+  const [a, m, d] = iso.split('-').map(Number);
+  const dia = new Date(a, m - 1, d).getDay();
+  return dia === 0 || dia === 6 ? 'Fin de semana' : 'Entre semana';
+}
+
+function existente(fecha, reunion){
+  return registros.find(r => r.fecha === fecha && r.reunion === reunion);
+}
+
+function mostrarExistente(){
+  const f = $('fecha').value;
+  const ex = f && reunionSel ? existente(f, reunionSel) : null;
+  $('ya').textContent = ex ? 'Ya está cargada con ' + ex.asistentes + ' asistentes: al guardar se reemplaza.' : (f ? fechaLarga(f) : '');
+  $('guardar').textContent = ex ? 'Corregir' : 'Guardar';
+}
+
+$('reuniones').addEventListener('click', e => {
+  const b = e.target.closest('.op'); if (b) elegirReunion(b.dataset.r);
+});
+$('fecha').addEventListener('change', () => { elegirReunion(reunionPorDia($('fecha').value)); mensaje(''); });
+
+async function enviar(datos){
+  const r = await fetch(API, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ token: token() }, datos)),
+  });
+  return r.json();
+}
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const fecha = $('fecha').value;
+  const asistentes = Number($('asistentes').value);
+  if (!fecha) return mensaje('Elegí la fecha de la reunión.', 'err');
+  if (fecha > hoyISO()) return mensaje('Esa fecha todavía no llegó.', 'err');
+  if (!reunionSel) return mensaje('Elegí la reunión.', 'err');
+  if (!Number.isInteger(asistentes) || asistentes < 1 || asistentes > 1000) return mensaje('Poné la cantidad de asistentes (un número entre 1 y 1000).', 'err');
+  $('guardar').disabled = true;
+  mensaje('Guardando…');
+  try {
+    const d = await enviar({ action: 'guardarAsistencia', fecha, reunion: reunionSel, asistentes });
+    if (!d || !d.ok) throw new Error((d && (d.error || d.message)) || 'No se pudo guardar.');
+    const ex = existente(fecha, reunionSel);
+    if (ex) ex.asistentes = asistentes;
+    else registros.push({ mes: fecha.slice(0, 7), fecha, reunion: reunionSel, asistentes, reuniones: 1, origen: 'Portal' });
+    mensaje((d.reemplazada ? 'Corregida: ' : 'Guardada: ') + reunionSel.toLowerCase() + ', ' + fechaLarga(fecha) + ', ' + asistentes + ' asistentes.', 'ok');
+    $('asistentes').value = '';
+    anioSel = anioServicio(fecha.slice(0, 7));
+    pintarTodo();
+  } catch (err) {
+    mensaje(err.message || 'No se pudo guardar. Probá de nuevo.', 'err');
+  } finally {
+    $('guardar').disabled = false;
+  }
+});
+
+// ---- Resumen ----
+function pintarAnios(){
+  const anios = [...new Set(registros.map(r => anioServicio(r.mes)).concat(anioServicio(hoyISO().slice(0, 7))))].sort((a, b) => b - a);
+  if (!anios.includes(anioSel)) anioSel = anios[0];
+  $('anio').innerHTML = anios.map(a => `<option value="${a}"${a === anioSel ? ' selected' : ''}>Año de servicio ${a - 1}-${a}</option>`).join('');
+}
+
+function celda(t){
+  if (!t || !t.reuniones) return '<td class="sin">—</td>';
+  return `<td><b>${Math.round(t.total / t.reuniones)}</b><span class="det">${t.reuniones} reun. · ${t.total}</span></td>`;
+}
+
+function pintarResumen(){
+  const meses = [];
+  for (let i = 0; i < 12; i++){
+    const m = (i + 8) % 12 + 1, a = m >= 9 ? anioSel - 1 : anioSel;
+    meses.push(a + '-' + pad(m));
+  }
+  const acum = {}; // mes|reunion -> {total, reuniones}
+  const anual = {};
+  registros.filter(r => anioServicio(r.mes) === anioSel).forEach(r => {
+    const k = r.mes + '|' + r.reunion;
+    acum[k] = acum[k] || { total: 0, reuniones: 0 };
+    acum[k].total += r.asistentes; acum[k].reuniones += r.reuniones;
+    anual[r.reunion] = anual[r.reunion] || { total: 0, reuniones: 0 };
+    anual[r.reunion].total += r.asistentes; anual[r.reunion].reuniones += r.reuniones;
+  });
+  const hoyMes = hoyISO().slice(0, 7);
+  const filas = meses.filter(m => m <= hoyMes || REUNIONES.some(r => acum[m + '|' + r])).map(m => {
+    const [a, mm] = m.split('-').map(Number);
+    return `<tr><td>${MESES[mm - 1]} ${a}</td>${REUNIONES.map(r => celda(acum[m + '|' + r])).join('')}</tr>`;
+  });
+  $('tabla').innerHTML =
+    `<thead><tr><th>Mes</th>${REUNIONES.map(r => `<th class="t-${clase(r)}">${r}</th>`).join('')}</tr></thead>` +
+    `<tbody>${filas.length ? filas.reverse().join('') : '<tr><td colspan="3" class="sin">Este año de servicio todavía no empezó.</td></tr>'}</tbody>` +
+    `<tfoot><tr><td><b style="font-size:14px">Promedio del año</b></td>${REUNIONES.map(r => celda(anual[r])).join('')}</tr></tfoot>`;
+}
+
+function pintarCargadas(){
+  const lista = registros.filter(r => r.fecha && anioServicio(r.mes) === anioSel)
+    .sort((a, b) => b.fecha.localeCompare(a.fecha) || a.reunion.localeCompare(b.reunion));
+  $('n-cargadas').textContent = '· ' + lista.length;
+  $('cargadas').innerHTML = lista.map(r => `<tr>
+    <td>${esc(fechaLarga(r.fecha))}</td>
+    <td class="t-${clase(r.reunion)}">${esc(r.reunion)}</td>
+    <td style="text-align:right;font-variant-numeric:tabular-nums"><b>${r.asistentes}</b></td>
+    <td class="acc"><button type="button" class="mini" data-ed="${esc(r.fecha + '|' + r.reunion)}">Editar</button>
+      <button type="button" class="mini del" data-del="${esc(r.fecha + '|' + r.reunion)}" aria-label="Borrar">🗑</button></td>
+  </tr>`).join('');
+  $('cargadas-vacio').hidden = lista.length > 0;
+}
+
+function pintarTodo(){
+  pintarAnios();
+  pintarResumen();
+  pintarCargadas();
+  mostrarExistente();
+}
+
+$('anio').addEventListener('change', () => { anioSel = Number($('anio').value); pintarResumen(); pintarCargadas(); });
+
+$('cargadas').addEventListener('click', async e => {
+  const ed = e.target.closest('[data-ed]');
+  if (ed){
+    const [fecha, reunion] = ed.dataset.ed.split('|');
+    const r = existente(fecha, reunion);
+    $('fecha').value = fecha;
+    elegirReunion(reunion);
+    $('asistentes').value = r ? r.asistentes : '';
+    mensaje('');
+    $('form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('asistentes').focus({ preventScroll: true });
+    return;
+  }
+  const del = e.target.closest('[data-del]');
+  if (!del) return;
+  const [fecha, reunion] = del.dataset.del.split('|');
+  if (!confirm('¿Borrar la asistencia de la reunión de ' + reunion.toLowerCase() + ' del ' + fechaLarga(fecha) + '?')) return;
+  del.disabled = true;
+  try {
+    const d = await enviar({ action: 'borrarAsistencia', fecha, reunion });
+    if (!d || !d.ok) throw new Error((d && (d.error || d.message)) || 'No se pudo borrar.');
+    registros = registros.filter(r => !(r.fecha === fecha && r.reunion === reunion));
+    pintarTodo();
+  } catch (err) {
+    alert(err.message || 'No se pudo borrar. Probá de nuevo.');
+    del.disabled = false;
+  }
+});
+
+// ---- Carga ----
+async function cargar(intentos = 3){
+  if (!API){ aviso('Falta configurar el backend de Publicadores.', false); return; }
+  const t = token();
+  if (!t){ aviso('Para ver y cargar la asistencia tenés que iniciar sesión en el portal.', true); return; }
+  for (let i = 0; i < intentos; i++){
+    try {
+      const r = await fetch(API + '?action=asistencia&token=' + encodeURIComponent(t) + '&t=' + Date.now(), { cache: 'no-store' });
+      const d = await r.json();
+      if (d && d.status === 'ok' && Array.isArray(d.registros)){
+        registros = d.registros;
+        $('cargando').hidden = true; $('aviso').hidden = true; $('contenido').hidden = false;
+        pintarTodo();
+        return;
+      }
+      if (d && d.codigo === 'sin_permiso'){ aviso('La asistencia la cargan y la ven los administradores y capitanes.', false); return; }
+      if (d && ['sin_sesion', 'token_invalido', 'sesion_vencida'].includes(d.codigo)){ aviso(d.error, true); return; }
+      if (d && d.codigo === 'sin_secreto'){ aviso(d.error, false); return; }
+      if (d && d.message === 'Acción no reconocida'){ aviso('El backend todavía no tiene la asistencia: falta publicar la versión nueva del script de Publicadores.', false); return; }
+    } catch (e) {}
+    await new Promise(res => setTimeout(res, 1500 * (i + 1)));
+  }
+  aviso('No se pudo cargar la asistencia. Probá recargar la página.', false);
+}
+
+$('fecha').max = hoyISO();
+$('fecha').value = hoyISO();
+elegirReunion(reunionPorDia(hoyISO()));
+cargar();
+</script>
+</body>
+</html>

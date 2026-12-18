@@ -231,6 +231,8 @@ const ROLES_POR_ACCION = {
   eliminarPublicador: ROLES_SOLO_ADMIN,
   importarRespuestas: ROLES_SOLO_ADMIN,           // "Cerrar mes" en informes-predicacion/grupo.html
   eliminarRespuestasDePersona: ROLES_SOLO_ADMIN,
+  guardarAsistencia: ROLES_EDICION,               // asistencia.html
+  borrarAsistencia: ROLES_EDICION,
 };
 
 // El formulario de informes (informes/index.html) se usa SIN iniciar sesión
@@ -416,6 +418,7 @@ function doPost(e) {
   // Rechazado: no se toca la planilla NI la caché (si no, cualquiera con la
   // URL podría obligar a releer la planilla entera en cada pedido).
   if (!auth.ok) return respuestaRechazo_(auth);
+  sesionEnCurso_ = auth; // quién carga (asistencia anota el usuario)
 
   // Una escritura puede cambiar lo que devuelve publicadoresDetalle.
   // Se invalida DESPUÉS de escribir: si fuera antes, una lectura que cayera
@@ -455,6 +458,8 @@ function detalleCambio_(accion, d, r) {
     case "cambiarUsoDatos": return "Uso de Datos: " + (d.valor || "(vacío)");
     case "agregarPublicador": return d.sinGrupo ? "Agregado sin grupo" : "Agregado al grupo " + d.grupo;
     case "eliminarPublicador": return "Eliminado";
+    case "guardarAsistencia": return "Asistencia " + d.reunion + " " + d.fecha + ": " + d.asistentes;
+    case "borrarAsistencia": return "Borró asistencia " + d.reunion + " " + d.fecha;
     default: return "";
   }
 }
@@ -501,6 +506,124 @@ function leerCambios_(limite) {
     usuario: String(f[1] || ""), rol: String(f[2] || ""), accion: String(f[3] || ""),
     persona: String(f[4] || ""), detalle: String(f[5] || ""),
   }));
+}
+
+// ===================================================================
+// Asistencia a las reuniones (asistencia.html): cuántos asistieron a cada
+// reunión. Pestaña "Asistencia", una fila por reunión. El historial que vino
+// de TSWins (jun 2022 - may 2024) son totales por mes: Fecha vacía y
+// Reuniones = cuántas reuniones suma esa fila. Mes y Fecha van como TEXTO
+// (formato "@"), así la planilla no los convierte en fechas.
+// Cargan y ven: admin y capitán. Cargar de nuevo la misma fecha y reunión
+// reemplaza el número (corrige), no suma otra fila.
+// ===================================================================
+const NOMBRE_HOJA_ASISTENCIA = "Asistencia";
+const ENCABEZADOS_ASISTENCIA = ["Mes", "Fecha", "Reunión", "Asistentes", "Reuniones", "Origen", "Cargado por", "Cargado el"];
+const REUNIONES_ASISTENCIA = ["Entre semana", "Fin de semana"];
+const ASISTENCIA_MAXIMA = 1000;
+
+let sesionEnCurso_ = null;
+
+function hojaAsistencia_() {
+  const libro = SpreadsheetApp.openById(ID_PLANILLA_PUBLICADORES);
+  let hoja = libro.getSheetByName(NOMBRE_HOJA_ASISTENCIA);
+  if (!hoja) {
+    hoja = libro.insertSheet(NOMBRE_HOJA_ASISTENCIA);
+    const texto = hoja.getRange(1, 1, 2000, 2);
+    if (texto.setNumberFormat) texto.setNumberFormat("@");
+    hoja.getRange(1, 1, 1, ENCABEZADOS_ASISTENCIA.length).setValues([ENCABEZADOS_ASISTENCIA]);
+    hoja.setFrozenRows(1);
+  }
+  return hoja;
+}
+
+// "2026-12-17" / "2026-12" aunque la celda haya quedado como fecha.
+function textoFechaAsistencia_(v, conDia) {
+  if (esFecha_(v)) {
+    const p = (n) => String(n).padStart(2, "0");
+    return v.getFullYear() + "-" + p(v.getMonth() + 1) + (conDia ? "-" + p(v.getDate()) : "");
+  }
+  return String(v === null || v === undefined ? "" : v).trim();
+}
+
+function leerAsistencia_() {
+  const libro = SpreadsheetApp.openById(ID_PLANILLA_PUBLICADORES);
+  const hoja = libro.getSheetByName(NOMBRE_HOJA_ASISTENCIA);
+  if (!hoja || hoja.getLastRow() < 2) return [];
+  return hoja.getRange(2, 1, hoja.getLastRow() - 1, 6).getValues().map(f => {
+    const fecha = textoFechaAsistencia_(f[1], true);
+    return {
+      mes: textoFechaAsistencia_(f[0], false) || fecha.slice(0, 7),
+      fecha: fecha,
+      reunion: String(f[2] || "").trim(),
+      asistentes: Number(f[3]) || 0,
+      reuniones: Number(f[4]) || 1,
+      origen: String(f[5] || ""),
+    };
+  }).filter(r => /^\d{4}-\d{2}$/.test(r.mes) && REUNIONES_ASISTENCIA.indexOf(r.reunion) !== -1);
+}
+
+function validarFechaReunion_(data) {
+  const fecha = String(data.fecha || "").trim();
+  const m = fecha.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+  if (!d || d.getMonth() !== Number(m[2]) - 1 || d.getDate() !== Number(m[3])) {
+    return { ok: false, error: "Fecha inválida." };
+  }
+  const reunion = String(data.reunion || "").trim();
+  if (REUNIONES_ASISTENCIA.indexOf(reunion) === -1) return { ok: false, error: "Elegí la reunión: entre semana o fin de semana." };
+  return { ok: true, fecha: fecha, reunion: reunion };
+}
+
+function filaAsistencia_(hoja, fecha, reunion) {
+  const n = hoja.getLastRow() - 1;
+  if (n < 1) return -1;
+  const filas = hoja.getRange(2, 2, n, 2).getValues();
+  for (let i = 0; i < filas.length; i++) {
+    if (textoFechaAsistencia_(filas[i][0], true) === fecha && String(filas[i][1]).trim() === reunion) return i + 2;
+  }
+  return -1;
+}
+
+function guardarAsistencia(data) {
+  const v = validarFechaReunion_(data);
+  if (!v.ok) return v;
+  const manana = new Date(Date.now() + 24 * 3600 * 1000);
+  const [a, m, d] = v.fecha.split("-").map(Number);
+  if (new Date(a, m - 1, d) > manana) return { ok: false, error: "La fecha todavía no llegó." };
+  const asistentes = Number(data.asistentes);
+  if (!Number.isInteger(asistentes) || asistentes < 1 || asistentes > ASISTENCIA_MAXIMA) {
+    return { ok: false, error: "La asistencia tiene que ser un número entre 1 y " + ASISTENCIA_MAXIMA + "." };
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const hoja = hojaAsistencia_();
+    const fila = [v.fecha.slice(0, 7), v.fecha, v.reunion, asistentes, 1, "Portal",
+      (sesionEnCurso_ && sesionEnCurso_.usuario) || "", new Date()];
+    const existente = filaAsistencia_(hoja, v.fecha, v.reunion);
+    if (existente === -1) hoja.appendRow(fila);
+    else hoja.getRange(existente, 1, 1, fila.length).setValues([fila]);
+    return { ok: true, reemplazada: existente !== -1 };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function borrarAsistencia(data) {
+  const v = validarFechaReunion_(data);
+  if (!v.ok) return v;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const hoja = hojaAsistencia_();
+    const fila = filaAsistencia_(hoja, v.fecha, v.reunion);
+    if (fila === -1) return { ok: false, error: "No hay asistencia cargada para esa reunión." };
+    hoja.deleteRow(fila);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // Celular de cada persona que la sesión puede ver (admin: todos; capitán:
@@ -643,6 +766,12 @@ function doGet(e) {
       const auth = verificarSesion_(e.parameter.token, ROLES_SOLO_ADMIN);
       if (!auth.ok) return respuestaRechazo_(auth);
       return respuesta({ status: "ok", cambios: leerCambios_(Number(e.parameter.limite) || CAMBIOS_A_DEVOLVER) });
+    }
+    if (e.parameter.action === "asistencia") {
+      // Asistencia a las reuniones: admin y capitán.
+      const auth = verificarSesion_(e.parameter.token, ROLES_EDICION);
+      if (!auth.ok) return respuestaRechazo_(auth);
+      return respuesta({ status: "ok", reuniones: REUNIONES_ASISTENCIA, registros: leerAsistencia_() });
     }
     return respuesta({ status: "error", message: "Acción no reconocida" });
   } catch (err) {
@@ -962,6 +1091,8 @@ function doPostDocumentos_(e) {
       case "cambiarUsoDatos":              result = cambiarUsoDatosPublicador(data); break;
       case "agregarPublicador":            result = agregarPublicador(data); break;
       case "eliminarPublicador":           result = eliminarPublicador(data); break;
+      case "guardarAsistencia":            result = guardarAsistencia(data); break;
+      case "borrarAsistencia":             result = borrarAsistencia(data); break;
       default:                       result = { ok: false, error: "Acción desconocida" };
     }
   } catch (err) {
