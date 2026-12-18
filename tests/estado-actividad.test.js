@@ -128,6 +128,23 @@ test("el mes siguiente cruza bien de diciembre a enero", () => {
   assert.equal(Math.floor(e.mesSiguiente / 12), 2027);
 });
 
+test("un Precursor Especial nunca queda inactivo ni irregular, informe o no", () => {
+  const rows = filasDe("Luis", [N, N, N, N, N, N]).concat(filasDe("Otra", [N, N, N, N, N, N]), filasDe("Cinco", [S, N, N, N, N, N]));
+  const roster = [
+    { nombre: "Luis", grupo: 1, estado: "Anciano, Precursor Especial" },
+    { nombre: "Eva", grupo: 1, estado: "Precursor Especial" }, // sin ningún informe
+    { nombre: "Cinco", grupo: 1, estado: "Precursor Especial" },
+    { nombre: "Otra", grupo: 1, estado: "Precursor Regular" },
+  ];
+  const r = E.sinInactivos({ roster, rows });
+  ["Luis", "Eva", "Cinco"].forEach(n => assert.equal(r.estadosActividad.get(n).code, "activo", n));
+  assert.deepEqual(r.roster.map(p => p.nombre), ["Luis", "Eva", "Cinco"]);
+  assert.deepEqual(r.inactivos.map(p => p.nombre), ["Otra"]);
+  assert.deepEqual([r.irregulares.length, r.proximosInactivos.length], [0, 0]);
+  assert.equal(E.ajustarPorEstado(null, ["Precursor Especial"]).code, "activo", "también con el estado como array");
+  assert.equal(E.ajustarPorEstado(null, ["Publicador"]), null);
+});
+
 // --- sinInactivos: qué queda en el padrón contado ---
 
 test("sinInactivos: saca a los inactivos del padrón y arma las listas", () => {

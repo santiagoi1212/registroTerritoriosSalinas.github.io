@@ -439,6 +439,9 @@
     ]);
     personas.forEach(p => {
       p.actividad = estadoActividad.get(normalizeName(p.nombre)) || null;
+      // El Map sale solo de los informes (sin el Estado): un Precursor
+      // Especial no informa por el sistema y nunca figura inactivo.
+      if (estadoActividad.size) p.actividad = window.EstadoActividad.ajustarPorEstado(p.actividad, p.estado);
     });
 
     // Si hay INFORMES_PREDICACION_API_URL configurada pero el Map de

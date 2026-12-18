@@ -12,7 +12,7 @@
      para abajo, es el widget original sin cambios de comportamiento. -->
 <script src="../app-config.js?v=202612102238"></script>
 <script src="../app-auth.js?v=20261205"></script>
-<script src="./estado-actividad.js?v=20261205"></script>
+<script src="./estado-actividad.js?v=202612181133"></script>
 <script src="./informes-cache.js?v=20261205"></script>
 <style>
   /* Tema del portal (mismos tokens que publicadores.html) aplicado tanto al
@@ -747,7 +747,11 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
     var rosterList = STATE.rosterByGroup[grupoNum] || [];
     var rosterNames = rosterList.map(function (r) { return r.nombre; }).sort();
 
-    var submitted = [], missing = [], noActivity = [];
+    // especiales: precursores especiales sin registro. No informan por el
+    // sistema, así que no cuentan como faltantes (igual que en Por grupo).
+    var submitted = [], missing = [], noActivity = [], especiales = [];
+    var esEspecial = {};
+    rosterList.forEach(function (r) { esEspecial[r.nombre] = window.EstadoActividad.esPrecursorEspecial(r.estado); });
     var counts = { "Precursor Regular": 0, "Precursor Especial": 0, "Precursor Auxiliar": 0, "Publicador": 0, "Otro": 0 };
     var cursos = 0, conCursos = 0; // cursos bíblicos informados ese mes
     rosterNames.forEach(function (name) {
@@ -758,6 +762,8 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
         if (!participoEnMes(row)) noActivity.push(name);
         var bucket = row.situacion || "Otro";
         counts[bucket] = (counts[bucket] || 0) + 1;
+      } else if (esEspecial[name]) {
+        especiales.push(name);
       } else {
         missing.push(name);
       }
@@ -766,7 +772,7 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
     var inactivos = STATE.inactivos.filter(function (p) { return String(p.grupo) === String(grupoNum); })
       .map(function (p) { return p.nombre; }).sort();
 
-    return { roster: rosterNames, inactivos: inactivos, submitted: submitted, missing: missing, noActivity: noActivity, counts: counts, cursos: cursos, conCursos: conCursos };
+    return { roster: rosterNames, inactivos: inactivos, submitted: submitted, missing: missing, especiales: especiales, noActivity: noActivity, counts: counts, cursos: cursos, conCursos: conCursos };
   }
 
   function chip(cls, label, value) {
@@ -941,6 +947,9 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
         '<div class="pub-section-label">Faltan registrarse' + (STATE.selectedPeriod != null ? " (" + periodLabel(STATE.selectedPeriod) + ")" : "") + "</div>" +
         missingHtml +
         (noActivityHtml ? '<div class="pub-section-label">Registraron, sin actividad este mes</div>' + noActivityHtml : "") +
+        (view.especiales.length
+          ? '<div class="pub-section-label">Precursores especiales (no informan por el sistema)</div><div class="pub-roster-grid">' + view.especiales.map(nameGridItem).join("") + "</div>"
+          : "") +
         (view.inactivos.length
           ? '<div class="pub-section-label">Inactivos (no se cuentan)</div><div class="pub-roster-grid">' + view.inactivos.map(nameGridItem).join("") + "</div>"
           : "") +

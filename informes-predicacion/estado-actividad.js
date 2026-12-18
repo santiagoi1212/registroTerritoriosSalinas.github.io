@@ -12,6 +12,8 @@
 //   - Si todavía no hay 6 meses suyos -> Falta información.
 //   - Irregular con 5 meses seguidos sin participar (los más recientes) ->
 //     proximoInactivo: si el mes siguiente tampoco participa, pasa a Inactivo.
+//   - Un Precursor Especial es siempre Activo: no informa por el sistema, así
+//     que la falta de informes no dice nada (ver ajustarPorEstado).
 //
 // Un INACTIVO deja de contarse como publicador: EstadoActividad.sinInactivos()
 // lo saca del padrón (roster) para que no entre en ningún cálculo (totales,
@@ -25,6 +27,18 @@
     if (r.participo === true) return true;
     if (r.participo === false) return false;
     return typeof r.horas === 'number' && r.horas > 0;
+  }
+
+  // estado: texto del padrón ("Anciano, Precursor Especial") o array.
+  function esPrecursorEspecial(estado) {
+    return String(estado || '').toLowerCase().indexOf('precursor especial') !== -1;
+  }
+
+  function ajustarPorEstado(actividad, estado) {
+    if (!esPrecursorEspecial(estado)) return actividad;
+    return Object.assign({ ventana: [], ultimoParticipo: null, sinParticipar: 0, seguidos: 0 }, actividad, {
+      code: 'activo', label: 'Activo (precursor especial)', proximoInactivo: false, mesSiguiente: null
+    });
   }
 
   function periodos(rows) {
@@ -72,6 +86,9 @@
         mesSiguiente: proximoInactivo ? ventana[0] + 1 : null
       }, base));
     });
+    (roster || []).forEach(function (p) {
+      if (esPrecursorEspecial(p.estado)) estados.set(p.nombre, ajustarPorEstado(estados.get(p.nombre), p.estado));
+    });
     return estados;
   }
 
@@ -96,5 +113,5 @@
     return Object.assign({}, data, { roster: activos, inactivos: inactivos, irregulares: irregulares, proximosInactivos: proximosInactivos, estadosActividad: estados });
   }
 
-  global.EstadoActividad = { participoEnMes: participoEnMes, calcular: calcular, sinInactivos: sinInactivos, periodos: periodos };
+  global.EstadoActividad = { participoEnMes: participoEnMes, calcular: calcular, sinInactivos: sinInactivos, periodos: periodos, esPrecursorEspecial: esPrecursorEspecial, ajustarPorEstado: ajustarPorEstado };
 })(window);

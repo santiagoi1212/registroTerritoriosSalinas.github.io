@@ -274,6 +274,30 @@ test("cargarDatosPublicadores: la segunda llamada usa la caché (no vuelve a peg
   assert.ok(fetchCalls > llamadasTrasPrimeraCarga, "forzar:true sí debería pegarle a la red de nuevo");
 });
 
+test("cargarDatosPublicadores: un Precursor Especial sin participar figura activo, no inactivo", async () => {
+  const app = loadPublicadoresApp();
+  app.invalidarCachePublicadores();
+  const filas = [];
+  ["Luis Lopez", "Ana Gomez"].forEach(nombre => { for (let i = 0; i < 6; i++) filas.push({ nombre, periodKey: 24310 + i, participo: false }); });
+  global.fetch = async (url) => ({
+    ok: true,
+    json: async () => String(url).includes("action=publicadoresDetalle")
+      ? { status: "ok", publicadores: [
+          { Grupo: "1", Nombre: "Luis Lopez", Estado: "Anciano, Precursor Especial" },
+          { Grupo: "1", Nombre: "Eva de Lopez", Estado: "Precursor Especial" },
+          { Grupo: "1", Nombre: "Ana Gomez", Estado: "Publicador" }] }
+      : { roster: [], rows: filas }
+  });
+  const cfg = { PUBLICADORES_API_URL: "https://fake.example/pub", INFORMES_PREDICACION_API_URL: "https://fake.example/informes" };
+  global.window.APP_CONFIG = cfg;
+  const { personas } = await app.cargarDatosPublicadores(cfg, {});
+  const codigo = (n) => personas.find(p => p.nombre === n).actividad.code;
+  assert.equal(codigo("Luis Lopez"), "activo");
+  assert.equal(codigo("Eva de Lopez"), "activo");
+  assert.equal(codigo("Ana Gomez"), "inactivo");
+  assert.equal(app.sinInactivos(personas).length, 2);
+});
+
 test("cargarDatosPublicadores: si la actividad viene vacía (falla transitoria) no queda pegada en caché", async () => {
   const app = loadPublicadoresApp();
   app.invalidarCachePublicadores();
