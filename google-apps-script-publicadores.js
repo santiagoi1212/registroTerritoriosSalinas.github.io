@@ -63,6 +63,11 @@ const ENCABEZADOS_DATOS_PERSONALES = [
   "Nombre del familiar de contacto",
   "Relación con el familiar",
   "Teléfono del familiar",
+  // Agregados 18/12/2026 (vienen de TSWins). Van al final: la planilla se lee
+  // y se escribe por posición.
+  "Nombre y apellidos completos",
+  "Otro teléfono",
+  "Cabeza de familia",
 ];
 
 // Mapa encabezado de la hoja -> nombre del campo que manda datos-personales.html.
@@ -85,6 +90,9 @@ const CAMPO_POR_ENCABEZADO_DATOS_PERSONALES = {
   "Nombre del familiar de contacto": "nombreFamiliar",
   "Relación con el familiar": "relacionFamiliar",
   "Teléfono del familiar": "telefonoFamiliar",
+  "Nombre y apellidos completos": "nombreLegal",
+  "Otro teléfono": "otroTelefono",
+  "Cabeza de familia": "cabezaFamilia",
 };
 
 // Caché de publicadoresDetalle: armarlo lee "publicadores" + TODA la pestaña
@@ -1268,22 +1276,35 @@ function getOrCreateDatosPersonalesSheet_() {
   return hoja;
 }
 
+// Un texto que empieza con "+", "-", "=" o "@" (ej. "+598 99 123 456") Google lo toma
+// como fórmula y queda #ERROR!. El apóstrofo inicial lo fuerza a texto y no
+// se ve ni vuelve al leer la celda.
+function comoTexto_(v) {
+  return typeof v === "string" && /^\s*[=+@-]/.test(v) ? "'" + v : v;
+}
+
 // Escribe/actualiza la fila de una persona en la hoja DatosPersonales.
 // Compartido entre el envío propio (guardarDatosPersonales, con gate de Uso
 // de Datos) y la edición desde el modal de admin (actualizarDatosPersonalesAdmin,
 // sin gate).
+// Ningún campo es obligatorio. Un campo que NO viene en data conserva lo que
+// ya estaba en la planilla; para borrarlo hay que mandarlo vacío ("").
 function guardarFilaDatosPersonales_(nombre, data) {
   const hoja = getOrCreateDatosPersonalesSheet_();
   const cols = getHeaderMap_(hoja);
   const colNombre = cols["Nombre completo"];
 
-  const fila = ENCABEZADOS_DATOS_PERSONALES.map((encabezado) => {
+  const filaExistente = colNombre ? findRowByNombre_(hoja, colNombre, nombre) : -1;
+  const actual = filaExistente === -1 ? []
+    : hoja.getRange(filaExistente, 1, 1, ENCABEZADOS_DATOS_PERSONALES.length).getValues()[0];
+
+  const fila = ENCABEZADOS_DATOS_PERSONALES.map((encabezado, i) => {
     if (encabezado === "Marca temporal") return new Date();
     const campo = CAMPO_POR_ENCABEZADO_DATOS_PERSONALES[encabezado];
+    if (campo && data[campo] === undefined && filaExistente !== -1) return actual[i];
     return (campo && data[campo]) || "";
-  });
+  }).map(comoTexto_);
 
-  const filaExistente = colNombre ? findRowByNombre_(hoja, colNombre, nombre) : -1;
   if (filaExistente === -1) {
     hoja.appendRow(fila);
   } else {

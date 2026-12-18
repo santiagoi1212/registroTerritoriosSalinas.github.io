@@ -153,7 +153,7 @@ function abrirModalPersona(p){
     <div class="modal-row"><span class="l">Uso de Datos</span><div>${!p.usoDatos && p.usoDatosNo ? window.PublicadoresApp.badgeUsoDatos(p) : renderDocSection('usoDatos', p)}${renderUsoDatosOpciones(p)}</div></div>
     <div class="modal-row"><span class="l">Datos Personales</span><span class="v">${window.PublicadoresApp.badge(p.datosPersonales, "", "Sí", "Pendiente")}${p.datosPersonalesFecha ? ` <span class="notas">${p.datosPersonalesFecha}</span>` : ''}${!p.datosPersonales && !soloLectura() ? ` <a class="badge badge-pend" href="./datos-personales.html?nombre=${encodeURIComponent(p.nombre)}" target="_blank" rel="noopener" style="text-decoration:none;">Completar formulario ↗</a>` : ''}</span></div>
     ${p.notas ? `<div class="modal-row"><span class="l">Notas</span><span class="v">${p.notas}</span></div>` : ''}
-    ${p.datosPersonales ? `<div id="datos-personales-detalle" class="dp-detalle"></div>` : ''}
+    ${muestraDatosPersonales(p) ? `<div id="datos-personales-detalle" class="dp-detalle"></div>` : ''}
     <div class="modal-row" style="border-top:1px solid var(--border);padding-top:14px;margin-top:4px;display:flex;gap:10px;flex-wrap:wrap;">
       <button type="button" class="btn-primary" id="btn-exportar-pdf">📄 Exportar PDF</button>
       ${esAdmin() ? `<button type="button" class="btn-eliminar-publicador" id="btn-eliminar-publicador">Eliminar publicador</button>` : ''}
@@ -165,7 +165,7 @@ function abrirModalPersona(p){
   const btnEliminarPub = document.getElementById('btn-eliminar-publicador');
   if (btnEliminarPub) btnEliminarPub.addEventListener('click', eliminarPublicadorActual);
   document.getElementById('btn-exportar-pdf').addEventListener('click', () => exportarPdfPersona(p));
-  if (p.datosPersonales) cargarDatosPersonalesDetalle(p);
+  if (muestraDatosPersonales(p)) cargarDatosPersonalesDetalle(p);
   modalPersonaOverlay.classList.add('open');
 }
 
@@ -351,12 +351,15 @@ async function guardarEstado(){
 }
 
 const CAMPOS_DATOS_PERSONALES = [
+  { campo: 'nombreLegal', label: 'Nombre y apellidos completos', tipo: 'text' },
   { campo: 'correo', label: 'Correo electronico', tipo: 'email' },
   { campo: 'direccion', label: 'Dirección', tipo: 'text' },
   { campo: 'telefonoFijo', label: 'Teléfono fijo', tipo: 'text' },
   { campo: 'telefonoCelular', label: 'Teléfono celular', tipo: 'text' },
+  { campo: 'otroTelefono', label: 'Otro teléfono', tipo: 'text' },
   { campo: 'fechaNacimiento', label: 'Fecha de nacimiento', tipo: 'text' },
   { campo: 'fechaBautismo', label: 'Fecha de bautismo', tipo: 'text' },
+  { campo: 'cabezaFamilia', label: 'Cabeza de familia', tipo: 'text' },
   { campo: 'datoAdicional', label: 'Dato adicional', tipo: 'text' },
   { campo: 'mutualista', label: 'Mutualista', tipo: 'text' },
   { campo: 'emergenciaMovil', label: '¿Emergencia móvil?', tipo: 'radio' },
@@ -369,6 +372,25 @@ const CAMPOS_DATOS_PERSONALES = [
   { campo: 'relacionFamiliar', label: 'Relación con el familiar', tipo: 'text' },
   { campo: 'telefonoFamiliar', label: 'Teléfono del familiar', tipo: 'text' }
 ];
+
+// También si la persona todavía no envió el formulario ("Pendiente"): puede
+// haber datos cargados de TSWins, y así se completan desde acá. Quien no
+// autorizó el Uso de Datos no, salvo que ya los hubiera enviado.
+function muestraDatosPersonales(p){
+  return !!p.datosPersonales || !p.usoDatosNo;
+}
+
+function leerDatosPersonalesDetalle(cont){
+  const valores = {};
+  cont.querySelectorAll('.dp-input').forEach(inp => { valores[inp.dataset.campo] = inp.value.trim(); });
+  CAMPOS_DATOS_PERSONALES.filter(f => f.tipo === 'radio').forEach(f => {
+    const checked = cont.querySelector(`input[name="dp-${f.campo}"]:checked`);
+    valores[f.campo] = checked ? checked.value : '';
+  });
+  return valores;
+}
+// Valores al abrir la ficha: se guardan solo los que se cambiaron.
+let datosPersonalesIniciales = {};
 
 function inputDatosPersonalesHtml(campo, label, tipo, valor){
   if (tipo === 'radio'){
@@ -414,6 +436,7 @@ async function cargarDatosPersonalesDetalle(p){
       });
     });
 
+    datosPersonalesIniciales = leerDatosPersonalesDetalle(cont);
     document.getElementById('btn-guardar-dp').addEventListener('click', () => guardarDatosPersonalesDetalle(p));
   } catch (err){
     console.error(err);
@@ -426,14 +449,17 @@ async function guardarDatosPersonalesDetalle(p){
   const cont = document.getElementById('datos-personales-detalle');
   const btn = document.getElementById('btn-guardar-dp');
   if (!cont || !btn) return;
+
+  const actuales = leerDatosPersonalesDetalle(cont);
+  const cambiados = Object.keys(actuales).filter(c => actuales[c] !== datosPersonalesIniciales[c]);
+  if (!cambiados.length){
+    window.showToast('No hay cambios para guardar', 'info');
+    return;
+  }
   btn.disabled = true;
 
   const payload = { action: 'actualizarDatosPersonalesAdmin', nombre: p.nombre };
-  cont.querySelectorAll('.dp-input').forEach(inp => { payload[inp.dataset.campo] = inp.value.trim(); });
-  CAMPOS_DATOS_PERSONALES.filter(f => f.tipo === 'radio').forEach(f => {
-    const checked = cont.querySelector(`input[name="dp-${f.campo}"]:checked`);
-    payload[f.campo] = checked ? checked.value : '';
-  });
+  cambiados.forEach(c => { payload[c] = actuales[c]; });
 
   try {
     const res = await fetch(cfg.PUBLICADORES_API_URL, {
@@ -450,6 +476,7 @@ async function guardarDatosPersonalesDetalle(p){
     // acá mismo para que la fecha mostrada no quede vieja hasta el próximo
     // refresco, y para que la caché (y otras pestañas, vía
     // suscribirseACambiosDeCache) se enteren.
+    datosPersonalesIniciales = actuales;
     p.datosPersonales = true;
     p.datosPersonalesFecha = window.PublicadoresApp.formatFecha(new Date());
     window.showToast('Datos personales actualizados', 'success');

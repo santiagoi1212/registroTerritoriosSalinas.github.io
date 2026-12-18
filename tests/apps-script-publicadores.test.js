@@ -81,6 +81,49 @@ test("datos personales abiertos: sin token se lee la lista, se leen y se guardan
   assert.ok(entorno.contadores.escrituras > 0);
 });
 
+test("datos personales: se guarda con cualquier campo suelto y lo que no se manda no se borra", () => {
+  const { postCon, post, get, entorno } = preparar();
+  const nombre = "Persona Numero 2";
+  const guardar = (d) => assert.equal(postCon(null, Object.assign({ action: "guardarDatosPersonales", nombre }, d)).ok, true);
+  const leer = () => get("datosPersonales", { nombre }).datos;
+  guardar({ telefonoCelular: "099 111 222" });
+  guardar({ mutualista: "CASMU" });
+  assert.equal(leer().telefonoCelular, "099 111 222", "un guardado parcial conserva el resto");
+  assert.equal(leer().mutualista, "CASMU");
+  guardar({ mutualista: "" });
+  assert.equal(leer().mutualista, "", "mandado vacío sí se borra");
+  assert.equal(post({ action: "actualizarDatosPersonalesAdmin", nombre, direccion: "Calle 1" }).ok, true);
+  assert.equal(leer().telefonoCelular, "099 111 222");
+  assert.equal(leer().direccion, "Calle 1");
+  assert.equal(entorno.planillas[ID_PLANILLA].hoja("DatosPersonales").getLastRow(), 2, "una sola fila por persona");
+});
+
+test("datos personales: un teléfono que empieza con + se guarda como texto, no como fórmula", () => {
+  const { postCon, entorno } = preparar();
+  postCon(null, { action: "guardarDatosPersonales", nombre: "Persona Numero 1", telefonoFamiliar: "+598 99 123 456", telefonoCelular: "099 111 222" });
+  const fila = entorno.planillas[ID_PLANILLA].hoja("DatosPersonales")._datos[1];
+  assert.equal(fila[18], "'+598 99 123 456");
+  assert.equal(fila[5], "099 111 222", "el resto queda igual");
+});
+
+test("datos personales: el formulario, la ficha y el servidor tienen los mismos campos", () => {
+  const { postCon, get, entorno } = preparar();
+  const leerArchivo = (f) => require("node:fs").readFileSync(require("node:path").join(__dirname, "..", f), "utf8");
+  const html = leerArchivo("datos-personales.html");
+  const campos = [...html.matchAll(/ id="f-(\w+)"/g)].map(m => m[1]).filter(c => c !== "nombre")
+    .concat([...new Set([...html.matchAll(/data-campo="(\w+)"/g)].map(m => m[1]))]).sort();
+  const ficha = [...leerArchivo("publicadores/ficha.js").matchAll(/\{ campo: '(\w+)', label/g)].map(m => m[1]).sort();
+  assert.deepEqual(ficha, campos);
+  ["nombreLegal", "otroTelefono", "cabezaFamilia"].forEach(c => assert.ok(campos.includes(c), c));
+
+  const nombre = "Persona Numero 1", datos = {};
+  campos.forEach(c => { datos[c] = "valor " + c; });
+  assert.equal(postCon(null, Object.assign({ action: "guardarDatosPersonales", nombre }, datos)).ok, true);
+  assert.deepEqual(get("datosPersonales", { nombre }).datos, Object.assign({ nombre }, datos));
+  assert.deepEqual(entorno.planillas[ID_PLANILLA].hoja("DatosPersonales")._datos[0].slice(19),
+    ["Nombre y apellidos completos", "Otro teléfono", "Cabeza de familia"]);
+});
+
 test("datos personales abiertos: el resto de Publicadores sigue pidiendo sesión", () => {
   const { get, postCon } = preparar();
   assert.equal(get("publicadoresDetalle", { token: undefined }).codigo, "sin_sesion");

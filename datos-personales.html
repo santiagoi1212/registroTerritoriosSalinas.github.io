@@ -133,29 +133,39 @@
   </div>
 
   <form id="form-datos" style="display:none;">
+    <p class="subtitle" style="margin-bottom:14px;">Ningún campo es obligatorio: completá los que quieras y guardá. Después podés volver y seguir con el resto.</p>
     <div class="card">
       <div class="section-note">Datos personales</div>
 
-      <label for="f-nombre">Nombre completo *</label>
+      <label for="f-nombre">Nombre en la lista</label>
       <input class="form-input" id="f-nombre" type="text" readonly>
 
-      <label for="f-correo">Correo electronico</label>
-      <input class="form-input" id="f-correo" type="email">
+      <label for="f-nombreLegal">Nombre y apellidos completos (como figuran en tu documento)</label>
+      <input class="form-input" id="f-nombreLegal" type="text">
 
-      <label for="f-direccion">Dirección *</label>
-      <input class="form-input" id="f-direccion" type="text" required>
+      <label for="f-correo">Correo electronico</label>
+      <input class="form-input" id="f-correo" type="text" inputmode="email">
+
+      <label for="f-direccion">Dirección</label>
+      <input class="form-input" id="f-direccion" type="text">
 
       <label for="f-telefonoFijo">Número de teléfono fijo</label>
       <input class="form-input" id="f-telefonoFijo" type="text">
 
-      <label for="f-telefonoCelular">Numero de teléfono celular *</label>
-      <input class="form-input" id="f-telefonoCelular" type="text" required>
+      <label for="f-telefonoCelular">Numero de teléfono celular</label>
+      <input class="form-input" id="f-telefonoCelular" type="text">
 
-      <label for="f-fechaNacimiento">Fecha de nacimiento *</label>
-      <input class="form-input" id="f-fechaNacimiento" type="date" required>
+      <label for="f-otroTelefono">Otro teléfono</label>
+      <input class="form-input" id="f-otroTelefono" type="text">
+
+      <label for="f-fechaNacimiento">Fecha de nacimiento</label>
+      <input class="form-input" id="f-fechaNacimiento" type="date">
 
       <label for="f-fechaBautismo">Fecha de bautismo</label>
       <input class="form-input" id="f-fechaBautismo" type="date">
+
+      <label for="f-cabezaFamilia">Cabeza de familia (si corresponde, quién es en tu hogar)</label>
+      <input class="form-input" id="f-cabezaFamilia" type="text">
 
       <label for="f-datoAdicional">Algún dato adicional que crea conveniente aclarar o sumar</label>
       <input class="form-input" id="f-datoAdicional" type="text" style="margin-bottom:0;">
@@ -164,10 +174,10 @@
     <div class="card">
       <div class="section-note">A continuación te vamos a pedir algunos datos específicos referidos a tu salud.</div>
 
-      <label for="f-mutualista">Servicio de salud - Mutualista *</label>
-      <input class="form-input" id="f-mutualista" type="text" required>
+      <label for="f-mutualista">Servicio de salud - Mutualista</label>
+      <input class="form-input" id="f-mutualista" type="text">
 
-      <label>¿Cuenta con emergencia móvil? *</label>
+      <label>¿Cuenta con emergencia móvil?</label>
       <div class="radio-group" data-campo="emergenciaMovil">
         <label class="radio-opt"><input type="radio" name="emergenciaMovil" value="Si">Sí</label>
         <label class="radio-opt"><input type="radio" name="emergenciaMovil" value="No">No</label>
@@ -176,7 +186,7 @@
       <label for="f-nombreEmergenciaMovil">Nombre de la emergencia móvil (si corresponde). Y en caso de tener que utilizar el servicio, cómo lo/a identificarían a usted como socio/a</label>
       <input class="form-input" id="f-nombreEmergenciaMovil" type="text">
 
-      <label>En caso de internación, ¿cuenta con servicio de acompañante? *</label>
+      <label>En caso de internación, ¿cuenta con servicio de acompañante?</label>
       <div class="radio-group" data-campo="servicioAcompanante">
         <label class="radio-opt"><input type="radio" name="servicioAcompanante" value="Si">Sí</label>
         <label class="radio-opt"><input type="radio" name="servicioAcompanante" value="No">No</label>
@@ -185,7 +195,7 @@
       <label for="f-medicacionRegular">En caso de tomar alguna medicación de forma regular, por favor indicar cuál</label>
       <input class="form-input" id="f-medicacionRegular" type="text">
 
-      <label>Tiene DPA vigente *</label>
+      <label>Tiene DPA vigente</label>
       <div class="radio-group" data-campo="tieneDPAVigente">
         <label class="radio-opt"><input type="radio" name="tieneDPAVigente" value="Si">Sí</label>
         <label class="radio-opt"><input type="radio" name="tieneDPAVigente" value="No">No</label>
@@ -198,17 +208,17 @@
     <div class="card">
       <div class="section-note">A continuación te vamos a pedir algunos datos específicos en caso de que surja una emergencia.</div>
 
-      <label for="f-nombreFamiliar">Nombre de un familiar al cual contactar *</label>
-      <input class="form-input" id="f-nombreFamiliar" type="text" required>
+      <label for="f-nombreFamiliar">Nombre de un familiar al cual contactar</label>
+      <input class="form-input" id="f-nombreFamiliar" type="text">
 
-      <label for="f-relacionFamiliar">Relación con el familiar *</label>
-      <input class="form-input" id="f-relacionFamiliar" type="text" required>
+      <label for="f-relacionFamiliar">Relación con el familiar</label>
+      <input class="form-input" id="f-relacionFamiliar" type="text">
 
-      <label for="f-telefonoFamiliar">Teléfono del familiar *</label>
-      <input class="form-input" id="f-telefonoFamiliar" type="text" required style="margin-bottom:0;">
+      <label for="f-telefonoFamiliar">Teléfono del familiar</label>
+      <input class="form-input" id="f-telefonoFamiliar" type="text" style="margin-bottom:0;">
     </div>
 
-    <button class="btn-primary" id="btn-enviar" type="submit">Enviar</button>
+    <button class="btn-primary" id="btn-enviar" type="submit">Guardar</button>
     <div class="msg" id="msg-form"></div>
   </form>
 </div>
@@ -233,7 +243,7 @@ const CAMPOS_TEXTO = [
   'correo', 'direccion', 'telefonoFijo', 'telefonoCelular', 'fechaNacimiento',
   'fechaBautismo', 'datoAdicional', 'mutualista', 'nombreEmergenciaMovil',
   'medicacionRegular', 'otrosDatosSalud', 'nombreFamiliar', 'relacionFamiliar',
-  'telefonoFamiliar'
+  'telefonoFamiliar', 'nombreLegal', 'otroTelefono', 'cabezaFamilia'
 ];
 const CAMPOS_RADIO = ['emergenciaMovil', 'servicioAcompanante', 'tieneDPAVigente'];
 
@@ -319,10 +329,13 @@ function mostrarMsg(texto, ok){
 document.querySelectorAll('.radio-group').forEach(grupo => {
   grupo.querySelectorAll('.radio-opt').forEach(opt => {
     const input = opt.querySelector('input');
-    opt.addEventListener('click', () => {
+    opt.addEventListener('click', (e) => {
+      e.preventDefault(); // sin el segundo click que el label le manda al input
+      const yaElegida = opt.classList.contains('selected');
       grupo.querySelectorAll('.radio-opt').forEach(o => o.classList.remove('selected'));
-      opt.classList.add('selected');
-      input.checked = true;
+      // Tocar de nuevo la elegida la destilda (ninguna respuesta es obligatoria).
+      if (!yaElegida) opt.classList.add('selected');
+      input.checked = !yaElegida;
     });
   });
 });
@@ -332,9 +345,22 @@ function valorRadio(campo){
   return el ? el.value : '';
 }
 
+function leerFormulario(){
+  const datos = {};
+  CAMPOS_TEXTO.forEach(campo => { datos[campo] = document.getElementById('f-' + campo).value.trim(); });
+  CAMPOS_RADIO.forEach(campo => { datos[campo] = valorRadio(campo); });
+  return datos;
+}
+
+// Cómo estaba el formulario antes de que la persona lo tocara. Al guardar se
+// mandan solo los campos que cambió: los demás quedan como están en la
+// planilla, aunque los datos anteriores no se hayan podido traer.
+let formularioInicial = {};
+
 function limpiarFormulario(){
   formDatos.reset();
   document.querySelectorAll('.radio-opt.selected').forEach(o => o.classList.remove('selected'));
+  formularioInicial = leerFormulario();
 }
 
 const selGrupo = document.getElementById('sel-grupo');
@@ -561,13 +587,14 @@ async function rellenarConDatosPrevios(persona){
     });
     CAMPOS_RADIO.forEach(campo => {
       const input = document.querySelector(`input[name="${campo}"][value="${datos[campo]}"]`);
-      if (input) input.closest('.radio-opt').click();
+      if (input && !input.checked) input.closest('.radio-opt').click();
     });
-    estadoNombre.textContent = '✔ Ya tenías datos cargados: revisalos, corregí lo que haya cambiado y enviá.';
+    formularioInicial = leerFormulario();
+    estadoNombre.textContent = '✔ Ya hay datos cargados: revisalos, completá o corregí lo que quieras y guardá.';
   } catch (err){
     console.error(err);
     if (personaSeleccionada === persona){
-      estadoNombre.textContent = prefijoListo(persona) + '(No se pudieron traer los datos anteriores; podés completarlos de nuevo.)';
+      estadoNombre.textContent = prefijoListo(persona) + '(No se pudieron traer los datos anteriores; igual podés completar y guardar: lo que ya estaba cargado no se borra.)';
     }
   } finally {
     if (personaSeleccionada === persona) btnEnviar.disabled = false;
@@ -583,11 +610,11 @@ formDatos.addEventListener('submit', async (e) => {
     return;
   }
 
-  for (const campo of CAMPOS_RADIO){
-    if (!valorRadio(campo)){
-      mostrarMsg('Faltan responder preguntas obligatorias (con *).', false);
-      return;
-    }
+  const actual = leerFormulario();
+  const cambiados = Object.keys(actual).filter(c => actual[c] !== formularioInicial[c]);
+  if (!cambiados.length && !Object.values(actual).some(Boolean)){
+    mostrarMsg('Completá al menos un dato para guardar.', false);
+    return;
   }
 
   const cfg = window.APP_CONFIG || {};
@@ -597,11 +624,7 @@ formDatos.addEventListener('submit', async (e) => {
   }
 
   const datos = { action: 'guardarDatosPersonales', nombre: personaSeleccionada.nombre, token: window.PublicadoresApp.tokenApi() };
-  CAMPOS_TEXTO.forEach(campo => {
-    const input = document.getElementById('f-' + campo);
-    if (input) datos[campo] = input.value.trim();
-  });
-  CAMPOS_RADIO.forEach(campo => { datos[campo] = valorRadio(campo); });
+  cambiados.forEach(campo => { datos[campo] = actual[campo]; });
 
   btnEnviar.disabled = true;
   try {
@@ -614,6 +637,7 @@ formDatos.addEventListener('submit', async (e) => {
     const data = await res.json();
     if (!data || !data.ok) throw new Error((data && data.error) || 'Error al guardar');
 
+    formularioInicial = actual;
     mostrarMsg('¡Datos guardados correctamente!', true);
     window.showToast('Datos personales guardados', 'success');
     // Invalida la caché compartida de Publicadores: si un admin tiene
