@@ -8,8 +8,8 @@
     "huella": "518793b867a41df9"
   },
   "app-publicadores.js": {
-    "v": "202612071557",
-    "huella": "c7bc9b5eb074fd3d"
+    "v": "202612180812",
+    "huella": "c55c997d41c4153d"
   },
   "app.js": {
     "v": "20261207",
@@ -56,12 +56,12 @@
     "huella": "b89a597cc4379290"
   },
   "publicadores/estadisticas.js": {
-    "v": "202612071514",
-    "huella": "10fabfddefb6f2d0"
+    "v": "202612180812",
+    "huella": "5e0e1b8d4882ef31"
   },
   "publicadores/ficha.js": {
-    "v": "202612071641",
-    "huella": "8642e12bb87ebd10"
+    "v": "202612180812",
+    "huella": "d62b5956ec672e32"
   },
   "publicadores/grupos.js": {
     "v": "202612071514",

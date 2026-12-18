@@ -106,12 +106,14 @@
   }
 
   // ==========================
-  // Estado (anciano / siervo ministerial / publicador / publicador no
-  // bautizado / precursor regular / precursor especial). Una persona puede
+  // Estado (anciano / siervo ministerial / bautizado / publicador / publicador
+  // no bautizado / precursor regular / precursor especial). "Bautizado" es el
+  // hermano bautizado sin privilegio (el "BapBro" de TSWins): va con
+  // Publicador o un precursor, como Anciano/Siervo. Una persona puede
   // tener hasta dos. En la planilla va en la columna "Estado", separados
   // por "," o "|".
   // ==========================
-  const ESTADOS_VALIDOS = ["Anciano", "Siervo Ministerial", "Publicador", "Publicador No Bautizado", "Precursor Regular", "Precursor Especial"];
+  const ESTADOS_VALIDOS = ["Anciano", "Siervo Ministerial", "Bautizado", "Publicador", "Publicador No Bautizado", "Precursor Regular", "Precursor Especial"];
 
   function normalizeEstado(v) {
     const norm = normalizeName(v);
@@ -129,16 +131,17 @@
   }
 
   // Qué estados NO se pueden combinar entre sí (una persona puede tener
-  // hasta dos): Anciano y Siervo Ministerial son excluyentes entre sí;
+  // hasta dos): Anciano, Siervo Ministerial y Bautizado son excluyentes entre sí;
   // Publicador no combina con ningún precursor ni con "Publicador No
   // Bautizado"; "Publicador No Bautizado" no combina con nada más (va solo).
   const ESTADO_INCOMPATIBLES = {
-    "Anciano": ["Siervo Ministerial", "Publicador No Bautizado"],
-    "Siervo Ministerial": ["Anciano", "Publicador No Bautizado"],
+    "Anciano": ["Siervo Ministerial", "Bautizado", "Publicador No Bautizado"],
+    "Siervo Ministerial": ["Anciano", "Bautizado", "Publicador No Bautizado"],
+    "Bautizado": ["Anciano", "Siervo Ministerial", "Publicador No Bautizado"],
     "Publicador": ["Precursor Regular", "Precursor Especial", "Publicador No Bautizado"],
     "Precursor Regular": ["Publicador", "Publicador No Bautizado"],
     "Precursor Especial": ["Publicador", "Publicador No Bautizado"],
-    "Publicador No Bautizado": ["Anciano", "Siervo Ministerial", "Publicador", "Precursor Regular", "Precursor Especial"]
+    "Publicador No Bautizado": ["Anciano", "Siervo Ministerial", "Bautizado", "Publicador", "Precursor Regular", "Precursor Especial"]
   };
 
   // ==========================

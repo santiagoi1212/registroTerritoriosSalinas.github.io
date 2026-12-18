@@ -20,10 +20,10 @@ test("normalizeName: quita acentos, pasa a minúsculas y colapsa espacios", () =
   assert.equal(app.normalizeName(undefined), "");
 });
 
-test("ESTADOS_VALIDOS: son los 6 estados esperados, en este orden", () => {
+test("ESTADOS_VALIDOS: son los 7 estados esperados, en este orden", () => {
   const app = loadPublicadoresApp();
   assert.deepEqual(app.ESTADOS_VALIDOS, [
-    "Anciano", "Siervo Ministerial", "Publicador",
+    "Anciano", "Siervo Ministerial", "Bautizado", "Publicador",
     "Publicador No Bautizado", "Precursor Regular", "Precursor Especial"
   ]);
 });
@@ -44,6 +44,14 @@ test("ESTADO_INCOMPATIBLES: es simétrico (si A bloquea a B, B también bloquea 
       assert.ok(inc[b] && inc[b].includes(a), `${a} bloquea a ${b} pero ${b} no bloquea de vuelta a ${a}`);
     });
   });
+});
+
+test("ESTADO_INCOMPATIBLES: Bautizado combina con Publicador y precursores, no con Anciano ni Siervo", () => {
+  const app = loadPublicadoresApp();
+  const inc = app.ESTADO_INCOMPATIBLES;
+  ["Anciano", "Siervo Ministerial", "Publicador No Bautizado"].forEach((e) => assert.ok(inc["Bautizado"].includes(e), e));
+  ["Publicador", "Precursor Regular", "Precursor Especial"].forEach((e) => assert.ok(!inc["Bautizado"].includes(e), e));
+  assert.deepEqual(app.parseEstados("Bautizado, Publicador"), ["Bautizado", "Publicador"]);
 });
 
 test("ESTADO_INCOMPATIBLES: Publicador No Bautizado bloquea a todos los demás estados", () => {

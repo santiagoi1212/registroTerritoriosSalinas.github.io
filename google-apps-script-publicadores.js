@@ -1489,7 +1489,7 @@ function renombrarPublicador(data) {
 
 // ===================================================================
 // Estado (nuevo, para el modal de publicadores.html): asigna/quita hasta
-// dos estados (Anciano, Siervo Ministerial, Publicador, Publicador No
+// dos estados (Anciano, Siervo Ministerial, Bautizado, Publicador, Publicador No
 // Bautizado, Precursor Regular, Precursor Especial), reescribiendo la
 // columna "Estado" de la fila de esa persona. data.estados es un array
 // (0, 1 o 2 elementos); se guarda uno por otro, separados por ", ", igual
@@ -1516,8 +1516,8 @@ function cambiarEstadoPublicador(data) {
 
   if (cols["Sexo"]) {
     const sexo = String(sheet.getRange(row, cols["Sexo"]).getValue() || "").trim();
-    if (sexo === "Femenino" && estados.some(e => e === "Anciano" || e === "Siervo Ministerial")) {
-      return { ok: false, error: "Anciano y Siervo Ministerial no aplican a una publicadora" };
+    if (sexo === "Femenino" && estados.some(e => e === "Anciano" || e === "Siervo Ministerial" || e === "Bautizado")) {
+      return { ok: false, error: "Anciano, Siervo Ministerial y Bautizado (hermano bautizado) no aplican a una publicadora" };
     }
   }
 

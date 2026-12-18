@@ -23,7 +23,7 @@ function renderEstadisticas(){
   // Anciano / Siervo Ministerial son un nombramiento en paralelo, no una
   // categoría de publicador (se cuentan aparte, countsRol) — esto sigue
   // viniendo del campo "Estado" que carga el admin a mano en el modal.
-  const ROLES_PARALELOS = ['Anciano', 'Siervo Ministerial'];
+  const ROLES_PARALELOS = ['Anciano', 'Siervo Ministerial', 'Bautizado'];
   const countsRol = {};
   ROLES_PARALELOS.forEach(r => { countsRol[r] = personasStats.filter(p => p.estado && p.estado.includes(r)).length; });
 
@@ -41,7 +41,7 @@ function renderEstadisticas(){
     const especifica = CATEGORIAS_ESPECIFICAS.find(c => estado.includes(c));
     if (especifica) return especifica;
     if (estado.includes('Publicador')) return 'Publicador';
-    if (estado.includes('Anciano') || estado.includes('Siervo Ministerial')) return 'Publicador';
+    if (estado.includes('Anciano') || estado.includes('Siervo Ministerial') || estado.includes('Bautizado')) return 'Publicador';
     return null;
   }
 

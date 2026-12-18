@@ -116,12 +116,12 @@ function renderEstadoSection(p){
   }
   let opciones = (window.PublicadoresApp && window.PublicadoresApp.ESTADOS_VALIDOS) || [];
   const esFemenino = p.sexo === 'Femenino';
-  // Anciano y Siervo Ministerial no aplican a una publicadora.
-  if (esFemenino) opciones = opciones.filter(o => o !== 'Anciano' && o !== 'Siervo Ministerial');
+  // Anciano, Siervo Ministerial y Bautizado (hermano bautizado) no aplican a una publicadora.
+  if (esFemenino) opciones = opciones.filter(o => o !== 'Anciano' && o !== 'Siervo Ministerial' && o !== 'Bautizado');
   const actual = p.estado || [];
   const opcionesHtml = (seleccionado) => `<option value="">—</option>` +
     opciones.map(o => `<option value="${o}" ${o === seleccionado ? 'selected' : ''}>${o}</option>`).join('');
-  // El segundo estado existe para combinar un rol (Anciano/Siervo Ministerial)
+  // El segundo estado existe para combinar un rol (Anciano/Siervo Ministerial/Bautizado)
   // con una categoría (Publicador/Precursor); como ninguno de esos roles
   // aplica a una publicadora, para Femenino alcanza con un solo estado.
   const segundoSelect = esFemenino ? '' : `<select class="form-input sel-estado" data-slot="1">${opcionesHtml(actual[1] || '')}</select>`;
