@@ -495,7 +495,21 @@
     return { bytes: bytes, avisos: avisos };
   }
 
+  // Solo estos usuarios generan PDF de publicadores, sin importar el rol (ni
+  // siquiera otro admin). El backend lo exige para el documento de Uso de
+  // Datos (USUARIOS_PDF en google-apps-script-publicadores.js).
+  var USUARIOS_PDF = ['laviles', 'sinchausti'];
+  function puedeExportar() {
+    var a = global.AuthApp;
+    if (!a || !a.isLogged || !a.isLogged() || !a.getUsername) return false;
+    return USUARIOS_PDF.indexOf(String(a.getUsername() || '').trim().toLowerCase()) !== -1;
+  }
+  function exigirPermiso() {
+    if (!puedeExportar()) throw new Error('Tu usuario no tiene permiso para generar el PDF');
+  }
+
   async function exportar(p, opciones) {
+    exigirPermiso();
     var r = await generar(p, opciones);
     await descargar(r.bytes, nombreArchivo(p.nombre));
     return { avisos: r.avisos };
@@ -507,6 +521,7 @@
   // lo avisa.
   // opciones: { campos, token, grupo, alProgreso(hechas, total, nombre) }
   async function exportarGrupo(personas, opciones) {
+    exigirPermiso();
     opciones = opciones || {};
     if (!personas || !personas.length) throw new Error('No hay personas en el grupo');
     await cargarScript(LIBS.pdflib);
@@ -533,5 +548,5 @@
     return { avisos: avisos, incluidas: incluidas };
   }
 
-  global.ExportarPublicador = { exportar: exportar, exportarGrupo: exportarGrupo, generar: generar, armarHistorial: armarHistorial, armarAniosServicio: armarAniosServicio, nombreArchivo: nombreArchivo };
+  global.ExportarPublicador = { puedeExportar: puedeExportar, exportar: exportar, exportarGrupo: exportarGrupo, generar: generar, armarHistorial: armarHistorial, armarAniosServicio: armarAniosServicio, nombreArchivo: nombreArchivo };
 })(typeof window !== 'undefined' ? window : globalThis);

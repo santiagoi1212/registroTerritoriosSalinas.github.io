@@ -155,7 +155,7 @@ function abrirModalPersona(p){
     ${p.notas ? `<div class="modal-row"><span class="l">Notas</span><span class="v">${p.notas}</span></div>` : ''}
     ${muestraDatosPersonales(p) ? `<div id="datos-personales-detalle" class="dp-detalle"></div>` : ''}
     <div class="modal-row" style="border-top:1px solid var(--border);padding-top:14px;margin-top:4px;display:flex;gap:10px;flex-wrap:wrap;">
-      <button type="button" class="btn-primary" id="btn-exportar-pdf">📄 Exportar PDF</button>
+      ${window.ExportarPublicador.puedeExportar() ? `<button type="button" class="btn-primary" id="btn-exportar-pdf">📄 Exportar PDF</button>` : ''}
       ${esAdmin() ? `<button type="button" class="btn-eliminar-publicador" id="btn-eliminar-publicador">Eliminar publicador</button>` : ''}
     </div>
   `;
@@ -164,7 +164,8 @@ function abrirModalPersona(p){
   wireUsoDatosOpciones();
   const btnEliminarPub = document.getElementById('btn-eliminar-publicador');
   if (btnEliminarPub) btnEliminarPub.addEventListener('click', eliminarPublicadorActual);
-  document.getElementById('btn-exportar-pdf').addEventListener('click', () => exportarPdfPersona(p));
+  const btnPdf = document.getElementById('btn-exportar-pdf');
+  if (btnPdf) btnPdf.addEventListener('click', () => exportarPdfPersona(p));
   if (muestraDatosPersonales(p)) cargarDatosPersonalesDetalle(p);
   modalPersonaOverlay.classList.add('open');
 }

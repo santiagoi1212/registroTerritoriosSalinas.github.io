@@ -566,10 +566,12 @@
   }
 
   // Si la página define PublicadoresApp.alPdfGrupo(grupo, personas), cada
-  // grupo muestra un botón "PDF del grupo" (publicadores.html).
+  // grupo muestra un botón "PDF del grupo" (publicadores.html), solo a los
+  // usuarios habilitados (ExportarPublicador.puedeExportar).
   function renderTabla(el, personas, filtro, onClickPersona) {
     const f = normalizeName(filtro || "");
-    const pdfGrupo = window.PublicadoresApp && window.PublicadoresApp.alPdfGrupo;
+    const puedePdf = !!(window.ExportarPublicador && window.ExportarPublicador.puedeExportar());
+    const pdfGrupo = puedePdf && window.PublicadoresApp && window.PublicadoresApp.alPdfGrupo;
     const porGrupo = new Map();
     personas.forEach((p, idx) => {
       if (f && !normalizeName(p.nombre).includes(f)) return;

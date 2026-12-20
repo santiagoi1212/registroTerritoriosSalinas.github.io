@@ -31,8 +31,8 @@ const ROLES_PERMITIDOS = ['admin', 'capitan', 'territorios'];
 function esAdmin(){
   return String((window.AuthApp && AuthApp.getRole && AuthApp.getRole()) || '').trim().toLowerCase() === 'admin';
 }
-// "territorios" ve a la gente de su grupo (Ver estado y la ficha, con su
-// PDF) pero no cambia nada: sin botones de edición. El servidor tampoco se
+// "territorios" ve a la gente de su grupo (Ver estado y la ficha)
+// pero no cambia nada: sin botones de edición. El servidor tampoco se
 // lo permite.
 function soloLectura(){
   return String((window.AuthApp && AuthApp.getRole && AuthApp.getRole()) || '').trim().toLowerCase() === 'territorios';

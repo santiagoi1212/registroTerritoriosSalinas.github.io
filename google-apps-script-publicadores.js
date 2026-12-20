@@ -216,6 +216,8 @@ const CUALQUIER_ROL = null; // cualquier usuario logueado, salvo los de ROLES_SI
 // Asistencia a las reuniones (asistencia.html): la ven y la cargan solo estos
 // usuarios, sin importar el rol (ni siquiera otro admin).
 const USUARIOS_ASISTENCIA = ["laviles", "sinchausti"];
+// PDF de publicadores (exportar-publicador.js): solo lo generan estos usuarios.
+const USUARIOS_PDF = ["laviles", "sinchausti"];
 const ACCIONES_ASISTENCIA = ["guardarAsistencia", "borrarAsistencia"];
 
 // Roles que no entran a nada de Publicadores que pida sesión, aunque la
@@ -770,10 +772,13 @@ function doGet(e) {
     if (e.parameter.action === "documentoUsoDatos") {
       // El archivo de la Autorización de Uso de Datos, en base64, para
       // adjuntarlo a la exportación en PDF de la ficha (el navegador no puede
-      // bajarlo directo de Drive por CORS). Siempre con sesión: admin,
-      // capitán de su grupo o la persona misma.
+      // bajarlo directo de Drive por CORS). Solo USUARIOS_PDF, y de la gente
+      // que su rol les deja ver.
       const auth = verificarSesion_(e.parameter.token, CUALQUIER_ROL);
       if (!auth.ok) return respuestaRechazo_(auth);
+      if (USUARIOS_PDF.indexOf(auth.usuario.trim().toLowerCase()) === -1) {
+        return respuestaRechazo_({ ok: false, codigo: "sin_permiso", error: "Tu usuario no tiene permiso para generar el PDF." });
+      }
       if (!puedeVerDatosDe_(auth, e.parameter.nombre)) return respuestaRechazo_(RECHAZO_OTRA_PERSONA);
       const r = obtenerDocumentoUsoDatos_(e.parameter.nombre);
       return respuesta(Object.assign({ status: r.ok ? "ok" : "error", message: r.error }, r.ok ? r : {}));

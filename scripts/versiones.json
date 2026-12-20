@@ -8,16 +8,16 @@
     "huella": "518793b867a41df9"
   },
   "app-publicadores.js": {
-    "v": "202612181133",
-    "huella": "97e29732d280ee7e"
+    "v": "202612201627",
+    "huella": "9cf8a0d661cfbd33"
   },
   "app.js": {
     "v": "20261207",
     "huella": "9c2d6ee864112781"
   },
   "exportar-publicador.js": {
-    "v": "202612071557",
-    "huella": "3d6d7e42f76f09f3"
+    "v": "202612201627",
+    "huella": "6e5a45f168132c04"
   },
   "grupos_salinas.js": {
     "v": "9",
@@ -52,16 +52,16 @@
     "huella": "25d8d6f2006336da"
   },
   "publicadores/comun.js": {
-    "v": "202612071641",
-    "huella": "b89a597cc4379290"
+    "v": "202612201627",
+    "huella": "c7ef8d1c8f1189ab"
   },
   "publicadores/estadisticas.js": {
     "v": "202612180812",
     "huella": "5e0e1b8d4882ef31"
   },
   "publicadores/ficha.js": {
-    "v": "202612181151",
-    "huella": "c6a8ad6b6cdb8e55"
+    "v": "202612201627",
+    "huella": "4aa9140740def430"
   },
   "publicadores/grupos.js": {
     "v": "202612071514",

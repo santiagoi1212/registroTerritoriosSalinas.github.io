@@ -58,3 +58,17 @@ test("armarAniosServicio: años de servicio de septiembre a agosto, el más nuev
   assert.equal(anios[1].filas[11].dato.horas, 30, "agosto 2025 cae en el año de servicio 2025");
   assert.equal(anios[1].filas[0].dato, null, "antes de su primer informe");
 });
+
+test("PDF de publicadores: solo lo generan laviles y sinchausti, con sesión", async () => {
+  const con = (usuario, logueado = true) => {
+    const window = { AuthApp: { isLogged: () => logueado, getUsername: () => usuario } };
+    new Function("window", fs.readFileSync(ARCHIVO, "utf8").replace(/typeof window !== 'undefined' \? window : globalThis/, "window"))(window);
+    return window.ExportarPublicador;
+  };
+  ["laviles", "sinchausti", " SInchausti "].forEach(u => assert.equal(con(u).puedeExportar(), true, u));
+  ["otroadmin", "", null].forEach(u => assert.equal(con(u).puedeExportar(), false, String(u)));
+  assert.equal(con("sinchausti", false).puedeExportar(), false, "sin sesión");
+  assert.equal(cargar().puedeExportar(), false, "sin AuthApp");
+  await assert.rejects(con("otroadmin").exportar({ nombre: "X" }), /permiso/);
+  await assert.rejects(con("otroadmin").exportarGrupo([{ nombre: "X" }]), /permiso/);
+});
