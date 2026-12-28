@@ -420,6 +420,11 @@ function isAdmin_(user, role) {
   return r === 'admin'; // fallback (menos seguro)
 }
 
+// Borrar registros y asignar manzanas personales: admin y rol "territorios".
+function puedeGestionarMapa_(sesion) {
+  return isAdmin_(sesion.usuario, sesion.rol) || sesion.rol === 'territorios';
+}
+
 /**
  * Devuelve la fila del "registro más reciente" para ese ID.
  * Como insertás siempre en fila 2, la primera coincidencia de arriba es la más reciente.
@@ -600,12 +605,12 @@ function doPost(e) {
     const sesion = verificarSesion_(obj.token);
     if (!sesion.ok) return jsonOut_(rechazoSesion_(sesion));
 
-    // ✅ ADMIN: delete_last
+    // ✅ ADMIN y territorios: delete_last
     if (op === 'delete_last') {
       const id   = canonId_(obj.id);
 
       if (!id) throw new Error('Falta id');
-      if (!isAdmin_(sesion.usuario, sesion.rol)) throw new Error('No autorizado');
+      if (!puedeGestionarMapa_(sesion)) throw new Error('No autorizado');
 
       const hit = findLastRegistroRowById_(id);
       if (!hit.exists) {
@@ -635,9 +640,9 @@ function doPost(e) {
       return jsonOut_({ ok: true, registrados: ids.length });
     }
 
-    // ✅ ADMIN: territorio personal
+    // ✅ ADMIN y territorios: territorio personal
     if (op === 'personal_asignar' || op === 'personal_quitar') {
-      if (!isAdmin_(sesion.usuario, sesion.rol)) throw new Error('No autorizado');
+      if (!puedeGestionarMapa_(sesion)) throw new Error('No autorizado');
       const persona = op === 'personal_asignar' ? String(obj.persona || '').trim() : '';
       if (op === 'personal_asignar' && !persona) throw new Error('Falta la persona');
       const personales = setPersonal_(obj.territorio, persona, sesion.usuario, obj.manzanas, obj.todas);

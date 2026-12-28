@@ -24,21 +24,13 @@ function conToken(payload){
 // sesión compartida (cookie) para decidir qué mostrar, y permite cerrarla.
 const ROLES_PERMITIDOS = ['admin', 'capitan', 'territorios'];
 
-// Solo el admin ve y edita todos los grupos. El capitán recibe del servidor
+// Solo el admin ve y edita todos los grupos. El capitán (y "territorios") recibe del servidor
 // solo su grupo (el que le corresponde por su nombre en la lista) y puede
 // editar a esa gente y sacarla del grupo; mover a otro grupo, asignar
 // pendientes, agregar y eliminar son del admin. El servidor lo exige igual.
 function esAdmin(){
   return String((window.AuthApp && AuthApp.getRole && AuthApp.getRole()) || '').trim().toLowerCase() === 'admin';
 }
-// "territorios" ve a la gente de su grupo (Ver estado y la ficha)
-// pero no cambia nada: sin botones de edición. El servidor tampoco se
-// lo permite.
-function soloLectura(){
-  return String((window.AuthApp && AuthApp.getRole && AuthApp.getRole()) || '').trim().toLowerCase() === 'territorios';
-}
-// Vistas a las que entra "territorios" (la de por defecto es "Ver estado").
-const VISTAS_SOLO_LECTURA = [null, 'estado'];
 let personasCache = [];
 const gruposColapsadosOrganizar = new Set();
 

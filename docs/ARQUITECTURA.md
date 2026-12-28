@@ -34,13 +34,13 @@ puede usar cualquiera.
 | Sección | Archivo | Quién la ve | Lee de |
 |---|---|---|---|
 | Mapa de territorios | `mapa.html` | todos | Territorios |
-| Publicadores (estado de documentos) | `publicadores.html` | admin, capitán, territorios (solo ver) | Publicadores + Informes |
-| Organizar grupos | `publicadores.html?vista=grupos` | admin, capitán | Publicadores + Informes |
+| Publicadores (estado de documentos) | `publicadores.html` | admin, capitán, territorios | Publicadores + Informes |
+| Organizar grupos | `publicadores.html?vista=grupos` | admin, capitán, territorios | Publicadores + Informes |
 | Usuarios | `publicadores.html?vista=usuarios` | admin | Auth |
 | Registro de cambios | `publicadores.html?vista=cambios` | admin | Publicadores y Territorios (pestaña Cambios de cada planilla) |
-| Estadísticas (se ve en el Inicio) | `publicadores.html?vista=estadisticas` | admin, capitán | Publicadores + Informes |
+| Estadísticas (se ve en el Inicio) | `publicadores.html?vista=estadisticas` | admin, capitán, territorios | Publicadores + Informes |
 | Datos personales | `datos-personales.html` | todos, también sin sesión | Publicadores |
-| Informes de predicación | `informes-predicacion/index.html` | admin, capitán | Informes |
+| Informes de predicación | `informes-predicacion/index.html` | admin, capitán, territorios | Informes |
 | Por grupo | `informes-predicacion/grupo.html` | todos | Informes |
 | Inactivos e irregulares | `informes-predicacion/inactivos.html` | admin, capitán, territorios | Informes |
 | Informes faltantes (WhatsApp) | `informes-predicacion/faltantes.html` | admin, capitán, territorios | Informes + Publicadores (celulares) |
@@ -57,7 +57,7 @@ eso es solo **en el navegador**. Lo que de verdad frena es el backend.
 | `admin` | Todo, de todos los grupos |
 | `capitan` | Las secciones de administración, pero **solo de su grupo**: Publicadores, Organizar grupos (puede sacar a alguien del grupo; mover, asignar, agregar y eliminar son del admin), Estadísticas, Informes, Inactivos y datos personales de su grupo |
 | `publicador` | Las secciones sin candado: Mapa, sus propios datos personales, Informes por grupo (solo el suyo), Informe de predicación |
-| `territorios` | Lo mismo que un publicador (su grupo en Informes por grupo, sus datos personales, el informe), el **Mapa de Territorios completo** (ve los territorios y registra manzanas; borrar y asignar personales siguen siendo del admin) y, **de su grupo**: Publicadores **solo para ver** (ficha, datos personales y PDF, sin botones de edición; el servidor tampoco lo deja editar), Inactivos e irregulares e Informes faltantes. No entra a Organizar grupos, Estadísticas ni Informes de predicación. |
+| `territorios` | Lo mismo que un `capitan` (de su grupo) y, además, **todo el Mapa de Territorios**: borrar el último registro y asignar o quitar manzanas personales a cualquier publicador, como el admin |
 
 **El grupo de cada uno** es el que tiene cargado su cuenta (columna
 *Grupo* en Administradores; viaja firmado en el token). Si está vacío, se
@@ -113,8 +113,8 @@ Para un rol que vea SOLO algunas secciones: agregarlo a `ACCESOS_POR_ROL` en
   el último registro, asignar o quitar personales) en la pestaña **Cambios**
   de su planilla; `?read=cambios&token=` la devuelve solo al admin (por el
   rol del token, no por el nombre de usuario).
-- **Territorios** pide sesión para toda escritura y admin (según el token)
-  para borrar y asignar personales. Leer sigue abierto (S3).
+- **Territorios** pide sesión para toda escritura y rol admin o `territorios`
+  (según el token) para borrar y asignar personales. Leer sigue abierto (S3).
 - **Traslado** es **público a propósito** (07/12/2026): anotarse, emparejar,
   modificar y borrar sin sesión, y los celulares se ven en la página para
   que conductor y pasajero se contacten. Cada anotado guarda su evento;

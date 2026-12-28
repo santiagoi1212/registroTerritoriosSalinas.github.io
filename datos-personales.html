@@ -258,7 +258,7 @@ const sesionActual = (window.AuthApp && AuthApp.getSesionGuardada && AuthApp.get
 // cualquier nombre: el Apps Script lo permite mientras
 // DATOS_PERSONALES_REQUIERE_SESION esté en false.
 const SIN_SESION = !(window.PublicadoresApp && window.PublicadoresApp.tokenApi());
-const ELIGE_CUALQUIERA = SIN_SESION || ['admin', 'capitan'].includes(String(sesionActual.role || '').toLowerCase());
+const ELIGE_CUALQUIERA = SIN_SESION || ['admin', 'capitan', 'territorios'].includes(String(sesionActual.role || '').toLowerCase());
 
 // ¿Hace falta el Uso de Datos aprobado? Lo decide el Apps Script (propiedad
 // REQUIERE_USO_DATOS, ver requiereUsoDatos_ allá). Mientras no responde se

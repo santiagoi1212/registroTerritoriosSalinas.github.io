@@ -25,13 +25,6 @@ function renderDocSection(tipo, p){
     </div>`;
   }
 
-  if (soloLectura()){
-    const fecha = (tipo === 'dpa' && p.fechaVenceDPA)
-      ? `<span class="doc-fecha">Vence: ${window.PublicadoresApp.formatFecha(p.fechaVenceDPA)}</span>${window.PublicadoresApp.alertaDpaHtml(p.alertaDPA)}`
-      : '';
-    return `<div class="doc-section"><div class="doc-tiene">${window.PublicadoresApp.badge(conf.ok(p), conf.link(p))}${tieneDoc ? fecha : ''}</div></div>`;
-  }
-
   if (tieneDoc){
     const fechaHtml = (tipo === 'dpa' && p.fechaVenceDPA)
       ? `<span class="doc-fecha">Vence: ${window.PublicadoresApp.formatFecha(p.fechaVenceDPA)}</span>${window.PublicadoresApp.alertaDpaHtml(p.alertaDPA)}`
@@ -57,7 +50,6 @@ function renderDocSection(tipo, p){
 // columna UsoDatos; el documento subido, si hay, no se toca).
 function usoDatosValor(p){ return p.usoDatos ? 'Si' : (p.usoDatosNo ? 'No' : ''); }
 function renderUsoDatosOpciones(p){
-  if (soloLectura()) return '';
   const actual = usoDatosValor(p);
   const op = (valor, cls, texto) => `<button type="button" class="${cls}" data-uso-datos="${valor}" aria-pressed="${actual === valor}">${texto}</button>`;
   return `<div class="uso-datos-opciones" role="group" aria-label="Uso de Datos">
@@ -110,10 +102,6 @@ async function guardarUsoDatos(valor){
 }
 
 function renderEstadoSection(p){
-  if (soloLectura()){
-    const estados = (p.estado || []).filter(Boolean);
-    return `<span class="v">${estados.length ? estados.map(escapeAttr).join(' · ') : '—'}</span>`;
-  }
   let opciones = (window.PublicadoresApp && window.PublicadoresApp.ESTADOS_VALIDOS) || [];
   const esFemenino = p.sexo === 'Femenino';
   // Anciano, Siervo Ministerial y Bautizado (hermano bautizado) no aplican a una publicadora.
@@ -151,7 +139,7 @@ function abrirModalPersona(p){
     <div class="modal-row"><span class="l">Actividad (Informes de predicación)</span>${actividadTexto(p.actividad)}</div>
     <div class="modal-row"><span class="l">DPA</span>${renderDocSection('dpa', p)}</div>
     <div class="modal-row"><span class="l">Uso de Datos</span><div>${!p.usoDatos && p.usoDatosNo ? window.PublicadoresApp.badgeUsoDatos(p) : renderDocSection('usoDatos', p)}${renderUsoDatosOpciones(p)}</div></div>
-    <div class="modal-row"><span class="l">Datos Personales</span><span class="v">${window.PublicadoresApp.badge(p.datosPersonales, "", "Sí", "Pendiente")}${p.datosPersonalesFecha ? ` <span class="notas">${p.datosPersonalesFecha}</span>` : ''}${!p.datosPersonales && !soloLectura() ? ` <a class="badge badge-pend" href="./datos-personales.html?nombre=${encodeURIComponent(p.nombre)}" target="_blank" rel="noopener" style="text-decoration:none;">Completar formulario ↗</a>` : ''}</span></div>
+    <div class="modal-row"><span class="l">Datos Personales</span><span class="v">${window.PublicadoresApp.badge(p.datosPersonales, "", "Sí", "Pendiente")}${p.datosPersonalesFecha ? ` <span class="notas">${p.datosPersonalesFecha}</span>` : ''}${!p.datosPersonales ? ` <a class="badge badge-pend" href="./datos-personales.html?nombre=${encodeURIComponent(p.nombre)}" target="_blank" rel="noopener" style="text-decoration:none;">Completar formulario ↗</a>` : ''}</span></div>
     ${p.notas ? `<div class="modal-row"><span class="l">Notas</span><span class="v">${p.notas}</span></div>` : ''}
     ${muestraDatosPersonales(p) ? `<div id="datos-personales-detalle" class="dp-detalle"></div>` : ''}
     <div class="modal-row" style="border-top:1px solid var(--border);padding-top:14px;margin-top:4px;display:flex;gap:10px;flex-wrap:wrap;">
@@ -416,13 +404,6 @@ async function cargarDatosPersonalesDetalle(p){
     if (!data || data.status !== 'ok') throw new Error(data && data.message || 'Error al cargar');
     const datos = data.datos || {};
 
-    if (soloLectura()){
-      cont.innerHTML = `
-        <h3 style="font-size:14px; margin:18px 0 10px; color:#93c5fd;">Datos personales</h3>
-        ${CAMPOS_DATOS_PERSONALES.map(f => `<div class="modal-row"><span class="l">${f.label}</span><span class="v">${
-          datos[f.campo] ? escapeAttr(f.tipo === 'radio' ? (datos[f.campo] === 'Si' ? 'Sí' : datos[f.campo]) : datos[f.campo]).replace(/</g, '&lt;') : '—'}</span></div>`).join('')}`;
-      return;
-    }
     cont.innerHTML = `
       <h3 style="font-size:14px; margin:18px 0 10px; color:#93c5fd;">Datos personales</h3>
       ${CAMPOS_DATOS_PERSONALES.map(f => inputDatosPersonalesHtml(f.campo, f.label, f.tipo, datos[f.campo])).join('')}

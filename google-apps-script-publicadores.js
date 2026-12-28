@@ -210,7 +210,8 @@ function limpiarCache() {
 // Se verifica con el MISMO secreto que usa el login: Configuración del
 // proyecto > Propiedades del script > TOKEN_SECRET (igual en los dos).
 // ===================================================================
-const ROLES_EDICION = ["admin", "capitan"];
+// "territorios" es un capitán que además maneja todo el mapa de territorios.
+const ROLES_EDICION = ["admin", "capitan", "territorios"];
 const ROLES_SOLO_ADMIN = ["admin"];
 const CUALQUIER_ROL = null; // cualquier usuario logueado, salvo los de ROLES_SIN_PUBLICADORES
 // Asistencia a las reuniones (asistencia.html): la ven y la cargan solo estos
@@ -221,13 +222,11 @@ const USUARIOS_PDF = ["laviles", "sinchausti"];
 const ACCIONES_ASISTENCIA = ["guardarAsistencia", "borrarAsistencia"];
 
 // Roles que no entran a nada de Publicadores que pida sesión, aunque la
-// acción sea "cualquier usuario". Hoy ninguno: "territorios" se trata como
-// un publicador (su grupo, sus datos personales).
+// acción sea "cualquier usuario". Hoy ninguno.
 const ROLES_SIN_PUBLICADORES = [];
 
-// Roles que VEN a la gente de su grupo como un capitán (ficha, Uso de Datos,
-// celulares para los informes faltantes) pero no editan nada: las
-// ediciones siguen siendo ROLES_EDICION.
+// Roles que ven a la gente de su grupo (ficha, Uso de Datos, celulares para
+// los informes faltantes). Quién edita es ROLES_EDICION.
 const ROLES_VEN_SU_GRUPO = ["capitan", "territorios"];
 
 // Rol mínimo por acción de doPost (JSON). Una acción que no está acá se

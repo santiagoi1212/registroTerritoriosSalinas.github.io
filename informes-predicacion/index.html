@@ -1336,7 +1336,7 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
 // Nota: el widget de arriba (loadAll) ya pidió sus datos al cargar la
 // página, antes de que esto corra — el gate solo controla qué se VE, no
 // frena el pedido de red en sí (misma limitación que el resto del sitio).
-const ROLES_PERMITIDOS = ['admin', 'capitan'];
+const ROLES_PERMITIDOS = ['admin', 'capitan', 'territorios'];
 
 document.getElementById('btnLogout').addEventListener('click', () => {
   if (window.AuthApp && typeof window.AuthApp.logout === "function"){

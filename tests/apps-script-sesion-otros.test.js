@@ -90,6 +90,18 @@ test("S3 Territorios: asignar personales exige admin según el token", () => {
   assert.equal(r.error, "No autorizado");
 });
 
+test("Territorios: el rol territorios borra registros y asigna personales; el capitán no", () => {
+  const { post, registro } = territorios();
+  const asignar = (rol, op) => post({ op, territorio: "1", persona: "Alguien", manzanas: ["T1-1"], todas: ["T1-1", "T1-2"], token: token(rol) });
+  assert.equal(asignar("capitan", "personal_asignar").error, "No autorizado");
+  const r = asignar("territorios", "personal_asignar");
+  assert.equal(r.ok, true, r.error);
+  assert.ok(r.personales.some(p => p.persona === "Alguien"));
+  assert.equal(asignar("territorios", "personal_quitar").ok, true);
+  assert.equal(post({ op: "delete_last", id: "T1-1", token: token("territorios") }).deleted, true);
+  assert.equal(registro().length, 1);
+});
+
 test("S3 Territorios: leer el mapa (stats) sigue abierto", () => {
   const { gas } = territorios();
   const r = leerRespuesta(gas.doGet({ parameter: { read: "stats_rt" } }));

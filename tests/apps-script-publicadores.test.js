@@ -525,20 +525,24 @@ test("sesión: guardarDatosPersonales alcanza con cualquier usuario logueado, si
   assert.notEqual(r.codigo, "otra_persona");
 });
 
-// --- Rol "territorios": ve su grupo como un capitán, pero no edita ---
+// --- Rol "territorios": es un capitán (y maneja el mapa) ---
 
-test("rol territorios: ve su grupo y los datos personales de su grupo, como un capitán", () => {
+test("rol territorios: ve y edita a su grupo, como un capitán", () => {
   const { get, postCon } = preparar({ datosConSesion: true, publicadores: publicadores(7) });
   const t = token("territorios", undefined, "Persona Numero 1");
   assert.deepEqual(get("publicadoresDetalle", { token: t }).publicadores.map(p => p.Nombre).sort(), ["Persona Numero 1", "Persona Numero 6"]);
   assert.equal(get("datosPersonales", { token: t, nombre: "Persona Numero 1" }).codigo, undefined);
   assert.equal(get("datosPersonales", { token: t, nombre: "Persona Numero 6" }).codigo, undefined, "los de su grupo, sí");
   assert.equal(get("datosPersonales", { token: t, nombre: "Persona Numero 2" }).codigo, "otra_persona", "los de otro grupo, no");
-  for (const action of ["cambiarGrupo", "subirDocumento", "borrarDocumento", "actualizarDatosPersonalesAdmin", "cambiarUsoDatos", "renombrarPublicador"]) {
-    assert.equal(postCon(t, { action, nombre: "Persona Numero 6", grupo: "1", nuevoNombre: "x", valor: "Si", tipo: "dpa" }).codigo, "sin_permiso", action);
+  assert.equal(postCon(t, { action: "cambiarEstado", nombre: "Persona Numero 6", estados: ["Publicador"] }).ok, true, "edita a su grupo");
+  for (const action of ["cambiarEstado", "subirDocumento", "actualizarDatosPersonalesAdmin", "cambiarUsoDatos", "renombrarPublicador"]) {
+    assert.equal(postCon(t, { action, nombre: "Persona Numero 2" }).codigo, "otro_grupo", action);
   }
-  assert.notEqual(postCon(t, { action: "guardarDatosPersonales", nombre: "Persona Numero 1", direccion: "x" }).codigo, "otra_persona");
-  assert.equal(postCon(t, { action: "cambiarEstado", nombre: "Persona Numero 1", estado: "Publicador" }).codigo, "sin_permiso", "no edita");
+  assert.equal(postCon(t, { action: "cambiarGrupo", nombre: "Persona Numero 6", grupo: "1" }).codigo, "otro_grupo", "mover es del admin");
+  for (const action of ["agregarPublicador", "eliminarPublicador", "importarRespuestas"]) {
+    assert.equal(postCon(t, { action, nombre: "Persona Numero 6" }).codigo, "sin_permiso", action);
+  }
+  assert.equal(get("cambios", { token: t }).codigo, "sin_permiso");
 });
 
 // --- S4: un publicador solo ve y guarda sus propios datos personales ---

@@ -754,10 +754,16 @@ async function refrescarUnoYRepintar(id, territorio) {
     }
 
     // Quién puede registrar a nombre de otro capitán: admin, capitanes y rol "territorios".
-    // (Borrar registros y asignar manzanas personales sigue siendo solo de admin.)
     function puedeElegirCapitan(){
       const role = window.AuthApp && AuthApp.getRole && AuthApp.getRole();
       return isAdmin() || ['capitan','territorios'].includes(String(role||'').trim().toLowerCase());
+    }
+
+    // Borrar registros y asignar manzanas personales: admin y rol "territorios"
+    // (el Apps Script lo exige igual, puedeGestionarMapa_).
+    function puedeGestionarMapa(){
+      const role = window.AuthApp && AuthApp.getRole && AuthApp.getRole();
+      return isAdmin() || String(role||'').trim().toLowerCase() === 'territorios';
     }
 
     function abrirModal(terr, polyId) {
@@ -806,7 +812,7 @@ async function refrescarUnoYRepintar(id, territorio) {
         $campoCapitan.style.display = '';
       }
 
-      // Mostrar/ocultar botón borrar según rol admin
+      // Mostrar/ocultar botón borrar según el rol
       let $btnBorrar = document.getElementById('btnBorrarUltimo');
       if (!$btnBorrar) {
         $btnBorrar = document.createElement('button');
@@ -856,7 +862,7 @@ async function refrescarUnoYRepintar(id, territorio) {
           }
         });
       }
-      $btnBorrar.style.display = isAdmin() ? 'inline-block' : 'none';
+      $btnBorrar.style.display = puedeGestionarMapa() ? 'inline-block' : 'none';
 
       $backdrop.style.display = 'block';
       $modal.style.display    = 'block';
@@ -914,8 +920,8 @@ async function refrescarUnoYRepintar(id, territorio) {
 
       $textoTodo.textContent = 'Marcar las ' + total + ' manzanas del territorio ' + t + ' como hechas';
 
-      // Manzana personal: solo admin
-      if (isAdmin()) {
+      // Manzana personal: admin y territorios
+      if (puedeGestionarMapa()) {
         cargarListaPublicadores_();
         $campoPersonal.value = personal ? personal.persona : ultimaPersonaAsignada;
         $btnQuitarPersonal.style.display = personal ? '' : 'none';

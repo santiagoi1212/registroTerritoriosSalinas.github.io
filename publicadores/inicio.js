@@ -226,18 +226,14 @@ async function refrescarVista(){
     ? usuarioActual === 'sinchausti'
     : vistaActual === 'cambios'
       ? role === 'admin'
-      : role === 'territorios'
-        ? VISTAS_SOLO_LECTURA.includes(vistaActual)
-        : ROLES_PERMITIDOS.includes(role);
+      : ROLES_PERMITIDOS.includes(role);
   const permitido = logged && rolAlcanza;
   document.getElementById('forbidden').style.display = (logged && !permitido) ? 'block' : 'none';
   document.getElementById('forbidden-texto').textContent = vistaActual === 'usuarios'
     ? 'La sección Administradores es solo para el usuario sinchausti.'
     : vistaActual === 'cambios'
       ? 'El registro de cambios es solo para el admin.'
-      : role === 'territorios'
-        ? 'Con tu usuario podés ver Publicadores (tu grupo), pero no esta sección.'
-        : 'Esta sección es solo para administración / capitanes.';
+      : 'Esta sección es solo para administración / capitanes.';
   document.getElementById('contenido').style.display  = permitido ? 'block' : 'none';
   ['btnAgregarPublicador', 'btnAgregarPublicadorGrupos'].forEach(id => {
     document.getElementById(id).style.display = esAdmin() ? '' : 'none';

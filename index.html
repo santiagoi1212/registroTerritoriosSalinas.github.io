@@ -593,13 +593,13 @@ const ACCESOS = [
     group: 'Administración', icon: '🗂️', title: 'Publicadores',
     desc: 'Estado de DPA, Autorización de Uso de Datos y Formulario de Datos Personales.',
     href: './publicadores.html',
-    roles: ['admin','capitan','territorios'] // territorios: solo su grupo (y Publicadores, sin editar)
+    roles: ['admin','capitan','territorios']
   },
   {
     group: 'Administración', icon: '🔀', title: 'Organizar grupos',
     desc: 'Mover publicadores de un grupo a otro.',
     href: './publicadores.html?vista=grupos',
-    roles: ['admin','capitan']
+    roles: ['admin','capitan','territorios']
   },
   {
     group: 'Administración', icon: '🔑', title: 'Administradores',
@@ -624,7 +624,7 @@ const ACCESOS = [
     group: 'Predicación', icon: '📊', title: 'Informes de predicación',
     desc: 'Quién ya se registró este mes y situación (Precursor Regular / Auxiliar / Publicador) por grupo.',
     href: './informes-predicacion/index.html',
-    roles: ['admin','capitan']
+    roles: ['admin','capitan','territorios']
   },
   {
     group: 'Predicación', icon: '👥', title: 'Informes por grupo',
@@ -636,13 +636,13 @@ const ACCESOS = [
     group: 'Predicación', icon: '⛔', title: 'Inactivos e irregulares',
     desc: 'Inactivos (6 meses sin participar, ya no cuentan como publicadores) y los irregulares que podrían quedar inactivos.',
     href: './informes-predicacion/inactivos.html',
-    roles: ['admin','capitan','territorios'] // territorios: solo su grupo (y Publicadores, sin editar)
+    roles: ['admin','capitan','territorios']
   },
   {
     group: 'Predicación', icon: '📱', title: 'Informes faltantes',
     desc: 'Quién no envió el informe del mes, con un botón para recordárselo por WhatsApp.',
     href: './informes-predicacion/faltantes.html',
-    roles: ['admin','capitan','territorios'] // territorios: solo su grupo (y Publicadores, sin editar)
+    roles: ['admin','capitan','territorios']
   },
   {
     group: 'Predicación', icon: '📋', title: 'Informe de predicación',
@@ -680,8 +680,7 @@ function initialsFrom(name){
 
 // Roles limitados: SOLO ven estas secciones (el resto ni aparece en el
 // menú); si es una sola, se abre directo al iniciar sesión. Hoy no hay
-// ninguno: "territorios" ve lo mismo que un publicador, el mapa completo y,
-// de su grupo, Publicadores (sin editar), Inactivos e Informes faltantes.
+// ninguno: "territorios" ve lo mismo que un capitán y maneja todo el mapa.
 // Ejemplo: soloMapa: ['./mapa.html'].
 const ACCESOS_POR_ROL = {};
 
@@ -715,10 +714,10 @@ function openSection(a){
     frame.contentWindow.location.replace(new URL(a.href, location.href).href);
     frame.dataset.src = a.href;
   }
-  // Botón S-13: solo en el Mapa de Territorios y para admin/capitán.
+  // Botón S-13: solo en el Mapa de Territorios y para admin/capitán/territorios.
   const rolS13 = String((window.AuthApp && AuthApp.getRole && AuthApp.getRole()) || '').toLowerCase();
   document.getElementById('embed-s13').style.display =
-    (a.href === './mapa.html' && ['admin','capitan'].includes(rolS13)) ? '' : 'none';
+    (a.href === './mapa.html' && ['admin','capitan','territorios'].includes(rolS13)) ? '' : 'none';
   document.getElementById('embed-view').style.display = 'flex';
   markActiveNav();
   sidebarEl.classList.remove('open');
@@ -914,7 +913,7 @@ function renderPortalUI(){
     document.getElementById('home').style.display = 'block';
   }
 
-  const rolAlcanzaHomeStats = ['admin', 'capitan'].includes(String(role || '').toLowerCase());
+  const rolAlcanzaHomeStats = ['admin', 'capitan', 'territorios'].includes(String(role || '').toLowerCase());
   const homeStatsWrap = document.getElementById('home-stats-wrap');
   homeStatsWrap.style.display = (logged && rolAlcanzaHomeStats) ? 'block' : 'none';
   if (logged && rolAlcanzaHomeStats){
@@ -933,7 +932,7 @@ function renderPortalUI(){
     const nombreMostrado = (window.AuthApp && AuthApp.getDisplayName && AuthApp.getDisplayName()) || user;
     document.getElementById('home-username').textContent = nombreMostrado;
     renderSidebarNav(role);
-    // Rol limitado con una sola sección (p. ej. "territorios"): se abre directo.
+    // Rol limitado con una sola sección (p. ej. "soloMapa"): se abre directo.
     const limitado = ACCESOS_POR_ROL[rolNormalizado(role)];
     if (!currentSection && limitado && limitado.length === 1){
       const unico = ACCESOS.find(a => a.href === limitado[0]);
