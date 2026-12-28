@@ -81,6 +81,41 @@ test("votación Conmemoración: un solo hermano por voto, en su propia pestaña"
   assert.equal(hoja("Conmemoración 2027")._datos.length, 3);
 });
 
+test("votación Comité de dedicación: elige a 3 y cada uno recibe 1 voto, sin importar el orden", () => {
+  const { votar, estado, hoja } = preparar();
+  const v = (nombre, votos) => votar({ votacion: "comite", nombre, votos });
+  assert.equal(v("Ana Uno", ["Luis López", "Lucas Avilés", "Fabian De Olivera"]).ok, true);
+  const r = v("Beto Dos", ["Fabian De Olivera", "Julio Galarza", "Luis López"]);
+  assert.equal(r.votoRegistrado, true);
+  assert.equal(v("ana  UNO", ["Luis López", "Lucas Avilés", "Julio Galarza"]).codigo, "ya_voto");
+  assert.equal(estado("comite").votacion, "comite");
+  assert.equal(r.totalVotos, 2);
+  assert.equal(r.candidatos.length, 12);
+  assert.deepEqual(r.ranking.slice(0, 5).map(x => [x.nombre, x.votos]), [
+    ["Fabian De Olivera", 2], ["Luis López", 2], ["Julio Galarza", 1], ["Lucas Avilés", 1], ["Camilo Urdiozola", 0],
+  ]);
+  assert.equal(hoja("Votos")._datos.length, 0, "no tocó la pestaña de Atalaya");
+  assert.deepEqual(hoja("Comité de dedicación")._datos[0], ["Registrado", "Nombre", "Voto 1", "Voto 2", "Voto 3"]);
+});
+
+test("votación Comité de dedicación: rechaza menos o más de 3, repetidos o alguien de afuera", () => {
+  const { votar, estado } = preparar();
+  const malos = [
+    undefined, "Luis López", [], ["Luis López", "Lucas Avilés"],
+    ["Luis López", "Lucas Avilés", "Julio Galarza", "Gonzalo Valle"],
+    ["Luis López", "Luis López", "Lucas Avilés"],
+    ["Luis López", "Lucas Avilés", "Otro Hermano"],
+  ];
+  malos.forEach(votos => assert.equal(votar({ votacion: "comite", nombre: "Ana Uno", votos }).ok, false, JSON.stringify(votos)));
+  assert.equal(estado("comite").totalVotos, 0);
+});
+
+test("votación Comité de dedicación: la página ofrece los mismos hermanos que el script", () => {
+  const html = require("node:fs").readFileSync(path.join(__dirname, "..", "votacion-comite", "index.html"), "utf8");
+  const lista = html.match(/const CANDIDATOS = \[([^\]]*)\]/)[1].match(/'[^']+'/g).map(s => s.slice(1, -1));
+  assert.deepEqual(lista, preparar().estado("comite").candidatos);
+});
+
 test("votaciones: lo que se lee queda en caché, pero un voto nuevo se ve enseguida", () => {
   const { votar, estado, entorno } = preparar();
   estado();

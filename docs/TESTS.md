@@ -31,7 +31,7 @@ Necesita Node 18 o más nuevo.
 | `tests/informe-formulario.test.js` | El formulario del informe (`informes/script.js`) con una página simulada: mes preseleccionado, orden de grupos y nombres, caché de la lista, qué campos se mandan según "participó" y el crédito, nombre "Otro", token y errores. |
 | `tests/informes-calculo.test.js` | El cálculo de Informes (`Code.gs`): normalizar nombres, meses y situaciones; **emparejar nombres con el padrón** (exacto, alias, acortado, tipeo, y que no mezcle personas distintas); y `recomputeCache` de punta a punta: el informe más reciente gana, crédito, descartados, Histórico vs. Respuestas. |
 | `tests/apps-script-territorios.test.js` | El backend del mapa: qué se escribe al registrar (fila 2, fecha local, sin ID no se guarda), registrar varias, los conteos que pinta el mapa y su caché, borrar el último registro, territorios personales y el historial del S-13. |
-| `tests/votaciones.test.js` | Las votaciones: puntos y desempate de Atalaya, un voto por nombre, validaciones, la Conmemoración en su pestaña y la caché. |
+| `tests/votaciones.test.js` | Las votaciones: puntos y desempate de Atalaya, un voto por nombre, validaciones, la Conmemoración en su pestaña, el Comité de dedicación (3 elegidos, 1 voto cada uno) y la caché. |
 | `tests/estres.test.js` | **Pruebas de estrés**: miles de publicadores, años de informes, 50 cargas simultáneas con fallas, y que las respuestas grandes entren comprimidas (o partidas) en la caché de Google. También que Informes pida sesión y le devuelva a cada capitán o publicador solo su grupo, compartiendo una sola caché del servidor. |
 
 ## Los simuladores

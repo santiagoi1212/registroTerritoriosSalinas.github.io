@@ -1,16 +1,19 @@
 // Google Apps Script de las VOTACIONES (una sola planilla, una pestaña por votación).
-// Lo usan dos páginas públicas:
+// Lo usan estas páginas públicas:
 //   votacion-atalaya/index.html        -> VOTACION_ATALAYA_API_URL       (pestaña "Votos")
 //   votacion-conmemoracion/index.html  -> VOTACION_CONMEMORACION_API_URL (pestaña "Conmemoración 2027")
+//   votacion-comite/index.html         -> VOTACION_COMITE_API_URL        (pestaña "Comité de dedicación")
 //   votacion-reunion/index.html        -> VOTACION_REUNION_API_URL       (pestaña "Reunión fin de semana")
 //   votacion-reunion/resultados.html   -> mismo, ?v=reunion&action=resultados&token=… (solo RESULTADOS_USUARIOS)
-// Las dos variables de app-config.js apuntan a la MISMA URL /exec; la página
+// Todas las variables de app-config.js apuntan a la MISMA URL /exec; la página
 // de la Conmemoración agrega ?v=conmemoracion (y "votacion" en el POST). Sin
 // parámetro, responde la Votación Atalaya (así sigue andando como antes).
 //
 // - Atalaya: cada uno ordena a los 4 hermanos del 1º al 4º. Puntos (Borda):
 //   1º = 4 · 2º = 3 · 3º = 2 · 4º = 1. Empate: más votos en 1º, después en 2º…
 // - Conmemoración: cada uno elige UN solo hermano. Gana el que tiene más votos.
+// - Comité de dedicación: cada uno elige a 3 hermanos distintos, sin orden: los 3
+//   reciben 1 voto. Ganan los que tienen más votos.
 // - Reunión fin de semana: cada uno elige su grupo y su nombre de la lista y
 //   vota Sábado 19.30 o Domingo 10.00. Es PRIVADA: la página pública no ve
 //   ni el conteo ni quién votó; eso lo devuelve solo action=resultados con la
@@ -46,6 +49,18 @@ const VOTACIONES = {
       'Juan Carlos Haristoy', 'Luis López', 'Xavier Xaubet'
     ],
     encabezados: ['Registrado', 'Nombre', 'Voto'],
+  },
+  comite: {
+    tipo: 'varios',
+    cantidad: 3,
+    hoja: 'Comité de dedicación',
+    abierta: true,
+    candidatos: [
+      'Gonzalo Valle', 'Lucas Avilés', 'Carlos Carminati', 'Javier Martínez',
+      'Gastón Gerschuni', 'Camilo Urdiozola', 'Julio Fernández', 'Julio Galarza',
+      'Juan Carlos Haristoy', 'Luis López', 'Xavier Xaubet', 'Fabian De Olivera'
+    ],
+    encabezados: ['Registrado', 'Nombre', 'Voto 1', 'Voto 2', 'Voto 3'],
   },
   reunion: {
     tipo: 'unico',
@@ -130,7 +145,14 @@ function armarEstado_(v) {
   } else {
     const votos = {};
     cands.forEach(c => { votos[c] = 0; });
-    filas.forEach(f => { const c = String(f[2]); if (votos[c] !== undefined) votos[c]++; });
+    // 'unico' tiene una columna de voto; 'varios', una por elegido (todas valen 1).
+    const columnas = v.tipo === 'varios' ? v.cantidad : 1;
+    filas.forEach(f => {
+      for (let i = 0; i < columnas; i++) {
+        const c = String(f[2 + i]);
+        if (votos[c] !== undefined) votos[c]++;
+      }
+    });
     ranking = cands.map(c => ({ nombre: c, votos: votos[c] }))
       .sort((a, b) => (b.votos - a.votos) || a.nombre.localeCompare(b.nombre, 'es'));
   }
@@ -243,6 +265,12 @@ function doPost(e) {
       const valido = orden.length === v.candidatos.length && v.candidatos.every(c => orden.indexOf(c) >= 0);
       if (!valido) return json_({ ok: false, error: 'Ordená a los ' + v.candidatos.length + ' hermanos del 1º al ' + v.candidatos.length + 'º.' });
       fila = orden;
+    } else if (v.tipo === 'varios') {
+      const votos = Array.isArray(data.votos) ? data.votos.map(String) : [];
+      const valido = votos.length === v.cantidad &&
+        votos.every((c, i) => v.candidatos.indexOf(c) >= 0 && votos.indexOf(c) === i);
+      if (!valido) return json_({ ok: false, error: 'Elegí a ' + v.cantidad + ' hermanos distintos.' });
+      fila = votos;
     } else {
       const voto = String(data.voto || '');
       if (v.candidatos.indexOf(voto) < 0) return json_({ ok: false, error: 'Elegí a un hermano.' });

@@ -38,6 +38,10 @@ window.APP_CONFIG = {
       // Es el MISMO script que la Atalaya (votacion-atalaya/apps-script/Code.gs).
       VOTACION_CONMEMORACION_API_URL: 'https://script.google.com/macros/s/AKfycbwl5sTBTaEMWIoFm2e5D9pkL6en82WqAMEDq3mC55b_JcE_scy80qVPOaxAjIYmBYHG/exec',
 
+      // Votación Comité de dedicación (votacion-comite/): cada uno elige a 3.
+      // También es el MISMO script (?v=comite).
+      VOTACION_COMITE_API_URL: 'https://script.google.com/macros/s/AKfycbwl5sTBTaEMWIoFm2e5D9pkL6en82WqAMEDq3mC55b_JcE_scy80qVPOaxAjIYmBYHG/exec',
+
       // Votación día de Reunión del fin de semana (votacion-reunion/). También
       // es el MISMO script (?v=reunion). Privada: los resultados solo los ve
       // sinchausti (votacion-reunion/resultados.html, con sesión).
