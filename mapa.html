@@ -464,6 +464,20 @@ if (window.self !== window.top){ document.body.classList.add('embedded-portal');
       "JulioGalarza","LeonardoToloza","LucasAviles","LuisLopez","MartinKuzman",
       "MateoDamele","NicolasGunaris","OrlandoCabrera","RafaelManente","RodrigoGomez",
       "SantiagoInchausti","SebastianFernandez"];
+
+    // Quién de la lista es el usuario logueado: por su usuario igual al de la
+    // lista, por el nombre y apellido de su cuenta, o por inicial + apellido
+    // ("mdamele" -> "MateoDamele"). '' si no está o si podría ser más de uno.
+    function capitanDeUsuario(usuario, nombreCompleto) {
+      const palabras = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+      const u = String(usuario || '').trim().toLowerCase();
+      const mias = palabras(nombreCompleto);
+      const unico = cumple => { const l = CAPITANES.filter(cumple); return l.length === 1 ? l[0] : ''; };
+      return unico(c => c.toLowerCase() === u) ||
+        unico(c => palabras(c).every(p => mias.includes(p))) ||
+        unico(c => { const p = palabras(c); return p.some((_, i) => i > 0 && p[0][0] + p.slice(i).join('') === u); });
+    }
   </script>
 
   <script src="poligonos_salinas.js?v=6"></script>
@@ -794,7 +808,7 @@ async function refrescarUnoYRepintar(id, territorio) {
           });
         }
         // Preseleccionar el propio usuario si coincide con algún capitán de la lista; si no, el primero.
-        let coincide = CAPITANES.find(n => n.toLowerCase() === usuarioActual.trim().toLowerCase());
+        let coincide = capitanDeUsuario(usuarioActual, window.AuthApp && AuthApp.getDisplayName && AuthApp.getDisplayName());
         // Capitán o territorios que no está en la lista: se agrega su usuario y queda elegido,
         // para que no se registre sin querer a nombre del primer capitán.
         if (!coincide && usuarioActual && !isAdmin()) {
