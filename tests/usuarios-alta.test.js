@@ -38,8 +38,8 @@ test("alta capitanes: usuarios sin repetir y partículas con el apellido", () =>
   assert.deepEqual(plan.map(f => f.username), ["cdebrum", "jperez", "juperez"]);
 });
 
-test("alta capitanes: contraseña = primer nombre sin tildes + terminación; nombre completo intacto", () => {
+test("alta capitanes: contraseña = primer nombre en minúsculas y sin tildes + terminación; nombre completo intacto", () => {
   const f = planificar([persona("César De Brum", "Anciano")], [])[0];
-  assert.equal(armarPassword(f, "XYZ"), "CesarXYZ");
+  assert.equal(armarPassword(f, "XYZ"), "cesarXYZ");
   assert.equal(f.nombre + " " + f.apellido, "César De Brum");
 });

@@ -90,7 +90,7 @@
       });
   }
 
-  const armarPassword = (fila, terminacion) => sinTildes(fila.nombre) + terminacion;
+  const armarPassword = (fila, terminacion) => sinTildes(fila.nombre).toLowerCase() + terminacion;
 
   window.AltaCapitanes = { planificar, proponerUsuario, buscarCuenta, armarPassword };
   if (typeof document === 'undefined') return;
