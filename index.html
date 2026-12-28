@@ -15,6 +15,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Salinas">
 
+<script src="./instalar.js?v=202612281229"></script>
 <script src="./app-config.js?v=202612102238"></script>
 <script src="./app-auth.js?v=20261205"></script>
 <script src="./informes-predicacion/estado-actividad.js?v=202612181133"></script>
@@ -249,6 +250,20 @@
 
   .session-note{ font-size:11.5px; color:var(--muted); text-align:center; margin-top:2px; }
 
+  /* ===== Instalar como app (instalar.js) ===== */
+  .btn-instalar{
+    display:flex; align-items:center; justify-content:center; gap:8px; border:1px solid var(--border); background:var(--card);
+    color:var(--text); border-radius:10px; padding:11px 14px; font:600 14px system-ui, -apple-system, Roboto, Arial; cursor:pointer;
+  }
+  .btn-instalar:hover{ border-color:var(--accent); }
+  .btn-instalar[hidden], #instalar-pasos[hidden], #instalar-directo[hidden]{ display:none; }
+  .sidebar .btn-instalar{ margin:0 14px 12px; }
+  .locked-card .btn-instalar{ width:100%; margin-top:12px; }
+  #instalar-overlay .modal-card{ position:relative; }
+  #instalar-pasos{ margin:0; padding-left:22px; display:grid; gap:12px; font-size:15px; }
+  /* Ya instalada: "abrir en pestaña nueva" saldría de la app (y sin la sesión). */
+  @media (display-mode: standalone){ #embed-open-new{ display:none; } }
+
   /* ===== Toast ===== */
   #toast-stack{ position:fixed; bottom:20px; left:50%; transform:translateX(-50%); z-index:5000; display:flex; flex-direction:column; gap:8px; align-items:center; }
   .toast{
@@ -276,6 +291,8 @@
     </div>
 
     <nav id="sidebar-nav" class="sidebar-nav"></nav>
+
+    <button class="btn-instalar" type="button" hidden>📲 Instalar app</button>
 
     <div id="sidebar-user" class="sidebar-user auth-hidden">
       <div id="user-avatar" class="user-avatar">--</div>
@@ -318,6 +335,7 @@
             <span>Transporte a la despedida<small>Ofrecé lugar o pedí que te lleven</small></span>
           </a>
         </div>
+        <button class="btn-instalar" type="button" hidden>📲 Instalar app en el celular</button>
       </div>
     </div>
 
@@ -405,6 +423,22 @@
           <span id="login-btn-label">Ingresar</span>
         </button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- Instalar como app (instalar.js) -->
+<div id="instalar-overlay" class="overlay">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="instalar-title">
+    <button id="instalar-close" class="modal-close-btn" type="button" title="Cerrar" aria-label="Cerrar">✕</button>
+    <div class="modal-hero">
+      <div class="modal-hero-icon">📲</div>
+      <h3 id="instalar-title" class="modal-title">Instalar la app</h3>
+      <p class="modal-subtitle">Gratis, y se actualiza sola</p>
+    </div>
+    <div class="modal-body">
+      <button id="instalar-directo" class="btn-primary" type="button" hidden>Instalar</button>
+      <ol id="instalar-pasos"></ol>
     </div>
   </div>
 </div>
@@ -664,6 +698,11 @@ let currentSection = null; // href de la sección embebida actualmente abierta (
 function openSection(a){
   if (window.AuthApp && AuthApp.registrarSeccion) AuthApp.registrarSeccion(a.title);
   currentSection = a.href;
+  // Una entrada en el historial por sección abierta: el botón Atrás del
+  // celular vuelve al inicio en vez de cerrar la app.
+  if (history.state && 'seccion' in history.state) history.replaceState({ seccion: a.href }, '');
+  else history.pushState({ seccion: a.href }, '');
+  document.getElementById('locked').style.display = 'none';
   document.getElementById('home').style.display = 'none';
   document.getElementById('embed-icon').textContent = a.icon;
   document.getElementById('embed-title-text').textContent = a.title;
@@ -672,7 +711,8 @@ function openSection(a){
   const loading = document.getElementById('embed-loading');
   if (frame.dataset.src !== a.href){
     loading.classList.add('show');
-    frame.src = a.href;
+    // replace y no src: si no, cada sección suma otra entrada al historial.
+    frame.contentWindow.location.replace(new URL(a.href, location.href).href);
     frame.dataset.src = a.href;
   }
   // Botón S-13: solo en el Mapa de Territorios y para admin/capitán.
@@ -713,8 +753,10 @@ document.getElementById('embed-frame').addEventListener('load', () => {
 
 function closeSection(){
   currentSection = null;
+  if (history.state && history.state.seccion) history.replaceState({ seccion: null }, '');
   document.getElementById('embed-view').style.display = 'none';
-  document.getElementById('home').style.display = 'block';
+  const logged = !!(window.AuthApp && AuthApp.isLogged());
+  document.getElementById(logged ? 'home' : 'locked').style.display = logged ? 'block' : 'flex';
   markActiveNav();
   sidebarEl.classList.remove('open');
   backdropEl.classList.remove('show');
@@ -727,6 +769,19 @@ function markActiveNav(){
 }
 
 document.getElementById('embed-close').addEventListener('click', closeSection);
+window.addEventListener('popstate', (e) => {
+  if (currentSection && !(e.state && e.state.seccion)) closeSection();
+});
+
+// En la app instalada no hay barra del navegador: los accesos de la pantalla
+// sin sesión se abren acá adentro, con la ✕ para volver.
+document.querySelector('.locked-rapidos').addEventListener('click', (e) => {
+  const link = e.target.closest('a');
+  const acceso = link && ACCESOS.find(a => a.href === link.getAttribute('href'));
+  if (!acceso || !window.InstalarApp || !InstalarApp.instalada()) return;
+  e.preventDefault();
+  openSection(acceso);
+});
 
 function renderSidebarNav(role){
   const nav = document.getElementById('sidebar-nav');
